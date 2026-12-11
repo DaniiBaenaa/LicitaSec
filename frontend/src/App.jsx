@@ -1,35 +1,106 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+
+import { useEffect, useState } from 'react';
+import { getConvocatorias } from './services/api';
+import ConvocatoriaCard from './components/ConvocatoriaCard';
+import './App.css';
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [convocatorias, setConvocatorias] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
+
+  async function cargarConvocatorias() {
+    setCargando(true);
+    setError('');
+
+    try {
+      const datos = await getConvocatorias();
+
+      if (!Array.isArray(datos)) {
+        throw new Error('Respuesta inesperada');
+      }
+
+      setConvocatorias(datos);
+    } catch {
+      setConvocatorias([]);
+      setError('No se han podido cargar las convocatorias.');
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  useEffect(() => {
+    cargarConvocatorias();
+  }, []);
 
   return (
     <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.jsx</code> and save to test HMR
+      <header className="header">
+        <div className="header-content">
+          <div>
+            <h1>LicitaSec</h1>
+            <p>Portal seguro de licitaciones</p>
+          </div>
+          <span>Convocatorias</span>
+        </div>
+      </header>
+
+      <main className="container">
+        <h2 className="page-title">
+          Convocatorias públicas
+        </h2>
+
+        <p className="subtitle">
+          Consulta las convocatorias disponibles y sus
+          plazos de presentación.
         </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
+
+        <div className="toolbar">
+          <span>
+            {!cargando && !error &&
+              `${convocatorias.length} convocatorias disponibles`}
+          </span>
+
+          <button
+            onClick={cargarConvocatorias}
+            disabled={cargando}
+          >
+            Actualizar
+          </button>
+        </div>
+
+        {cargando && (
+          <p role="status">Cargando convocatorias...</p>
+        )}
+
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {!cargando && !error &&
+          convocatorias.length === 0 && (
+            <p>No hay convocatorias disponibles.</p>
+        )}
+
+        {!cargando && !error && (
+          <section className="convocatorias-list">
+            {convocatorias.map((convocatoria) => (
+              <ConvocatoriaCard
+                key={convocatoria.id}
+                convocatoria={convocatoria}
+              />
+            ))}
+          </section>
+        )}
+      </main>
+
+      <footer>
+        LicitaSec · Grupo 14 · AA1.2
+      </footer>
     </>
-  )
+  );
 }
 
-export default App
+export default App;
