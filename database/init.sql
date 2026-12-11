@@ -1,0 +1,65 @@
+CREATE DATABASE licitasec_app;
+CREATE DATABASE licitasec_audit;
+
+CREATE USER app_user WITH PASSWORD 'app_pass_local';
+CREATE USER audit_user WITH PASSWORD 'audit_pass_local';
+
+REVOKE ALL ON DATABASE licitasec_app FROM PUBLIC;
+REVOKE ALL ON DATABASE licitasec_audit FROM PUBLIC;
+
+GRANT CONNECT ON DATABASE licitasec_app TO app_user;
+GRANT CONNECT ON DATABASE licitasec_audit TO audit_user;
+
+\c licitasec_app
+
+GRANT USAGE ON SCHEMA public TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO app_user;
+
+CREATE TABLE usuarios (
+    id SERIAL PRIMARY KEY,
+    nif_cif VARCHAR(20) UNIQUE NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    rol VARCHAR(20) NOT NULL CHECK (rol IN ('CLIENTE', 'GESTOR', 'ADMIN')),
+    activo BOOLEAN DEFAULT TRUE
+);
+
+CREATE TABLE convocatorias (
+    id SERIAL PRIMARY KEY,
+    titulo VARCHAR(200) NOT NULL,
+    descripcion TEXT NOT NULL,
+    presupuesto_max NUMERIC(12, 2) NOT NULL,
+    fecha_limite TIMESTAMP NOT NULL,
+    estado VARCHAR(30) DEFAULT 'ABIERTA'
+);
+
+INSERT INTO usuarios (nif_cif, email, password_hash, rol) VALUES
+('B12345678', 'empresa@licitasec.local', '$2a$10$dummyhashclient1234567890', 'CLIENTE'),
+('11111111A', 'tecnico@licitasec.local', '$2a$10$dummyhashgestor1234567890', 'GESTOR'),
+('00000000T', 'admin@licitasec.local', '$2a$10$dummyhashadmin1234567890', 'ADMIN');
+
+INSERT INTO convocatorias (titulo, descripcion, presupuesto_max, fecha_limite, estado) VALUES
+('Suministro de servidores seguros 2027', 'Adquisición de infraestructura rack y firewalls perimetrales.', 120000.00, '2027-02-15 23:59:59', 'ABIERTA'),
+('Auditoría de seguridad red municipal', 'Servicio de pentesting y análisis de vulnerabilidades.', 45000.00, '2027-01-30 23:59:59', 'ABIERTA');
+
+
+\c licitasec_audit
+
+GRANT USAGE ON SCHEMA public TO audit_user;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO audit_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO audit_user;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO audit_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO audit_user;
+
+CREATE TABLE logs_auditoria (
+    id SERIAL PRIMARY KEY,
+    fecha_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    accion VARCHAR(100) NOT NULL,
+    resultado VARCHAR(30) NOT NULL,
+    request_id VARCHAR(64) NOT NULL,
+    actor_id VARCHAR(50),
+    recurso_id VARCHAR(50)
+);
