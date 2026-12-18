@@ -22,7 +22,7 @@ public class AuditService {
         auditJdbcTemplate.update(sql, accion, resultado, requestId, actorId, recursoId);
     }
 
-    public List> listarLogs() {
+    public List<Map<String, Object>> listarLogs() {
         return auditJdbcTemplate.queryForList(
             "SELECT id, fecha_hora, accion, resultado, request_id, actor_id, recurso_id FROM logs_auditoria ORDER BY fecha_hora DESC LIMIT 100"
         );

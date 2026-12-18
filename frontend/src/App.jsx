@@ -3,11 +3,14 @@ import { getConvocatorias } from './services/api';
 import { logout, getMensajeError } from './services/authService';
 import ConvocatoriaCard from './components/ConvocatoriaCard';
 import Login from './components/Login';
+import ClientePanel from './components/ClientePanel';
+import GestorPanel from './components/GestorPanel';
+import AdminPanel from './components/AdminPanel';
 import './App.css';
 
 function App() {
   const [usuario, setUsuario] = useState(null);
-  const [mostrarLogin, setMostrarLogin] = useState(false);
+  const [vista, setVista] = useState('convocatorias');
   const [convocatorias, setConvocatorias] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -38,7 +41,7 @@ function App() {
   // Guardar los datos del usuario autenticado
   function iniciarSesion(datosUsuario) {
     setUsuario(datosUsuario);
-    setMostrarLogin(false);
+    setVista('panel');
     setErrorSesion('');
   }
 
@@ -55,8 +58,58 @@ function App() {
       );
     } finally {
       setUsuario(null);
-      setMostrarLogin(false);
+      setVista('convocatorias');
       setCerrandoSesion(false);
+    }
+  }
+
+  // Obtener el nombre del área según el perfil
+  function getNombrePanel() {
+    switch (usuario?.rol) {
+      case 'CLIENTE':
+        return 'Área del cliente';
+
+      case 'GESTOR':
+        return 'Área del gestor';
+
+      case 'ADMIN':
+        return 'Administración';
+
+      default:
+        return 'Mi área';
+    }
+  }
+
+  // Mostrar las funcionalidades de cada perfil
+  function mostrarPanel() {
+    switch (usuario?.rol) {
+      case 'CLIENTE':
+        return (
+          <ClientePanel
+            convocatorias={convocatorias}
+          />
+        );
+
+      case 'GESTOR':
+        return (
+          <GestorPanel
+            convocatorias={convocatorias}
+          />
+        );
+
+      case 'ADMIN':
+        return (
+          <AdminPanel
+            onConvocatoriaCreada={cargarConvocatorias}
+          />
+        );
+
+      default:
+        return (
+          <div className="error" role="alert">
+            No tienes un perfil autorizado.
+          </div>
+        );
     }
   }
 
@@ -95,9 +148,15 @@ function App() {
             ) : (
               <button
                 className="session-button"
-                onClick={() => setMostrarLogin(!mostrarLogin)}
+                onClick={() =>
+                  setVista(
+                    vista === 'login'
+                      ? 'convocatorias'
+                      : 'login'
+                  )
+                }
               >
-                {mostrarLogin
+                {vista === 'login'
                   ? 'Volver a convocatorias'
                   : 'Iniciar sesión'}
               </button>
@@ -106,6 +165,38 @@ function App() {
         </div>
       </header>
 
+      {/* Menú de navegación del usuario autenticado */}
+
+      {usuario && (
+        <nav className="navigation">
+          <div className="navigation-content">
+            <button
+              className={
+                vista === 'convocatorias'
+                  ? 'nav-button active'
+                  : 'nav-button'
+              }
+              onClick={() => setVista('convocatorias')}
+              aria-pressed={vista === 'convocatorias'}
+            >
+              Convocatorias
+            </button>
+
+            <button
+              className={
+                vista === 'panel'
+                  ? 'nav-button active'
+                  : 'nav-button'
+              }
+              onClick={() => setVista('panel')}
+              aria-pressed={vista === 'panel'}
+            >
+              {getNombrePanel()}
+            </button>
+          </div>
+        </nav>
+      )}
+
       <main className="container">
         {errorSesion && (
           <div className="error" role="alert">
@@ -113,9 +204,29 @@ function App() {
           </div>
         )}
 
-        {mostrarLogin && !usuario ? (
+        {/* Formulario de inicio de sesión */}
+
+        {vista === 'login' && !usuario && (
           <Login onLogin={iniciarSesion} />
-        ) : (
+        )}
+
+        {/* Panel correspondiente al perfil autenticado */}
+
+        {vista === 'panel' && usuario && (
+          <>
+            {error && (
+              <div className="error" role="alert">
+                {error}
+              </div>
+            )}
+
+            {mostrarPanel()}
+          </>
+        )}
+
+        {/* Listado público de convocatorias */}
+
+        {vista === 'convocatorias' && (
           <>
             <h2 className="page-title">
               Convocatorias públicas
@@ -141,7 +252,9 @@ function App() {
             </div>
 
             {cargando && (
-              <p role="status">Cargando convocatorias...</p>
+              <p role="status">
+                Cargando convocatorias...
+              </p>
             )}
 
             {error && (

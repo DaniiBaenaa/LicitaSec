@@ -32,48 +32,102 @@ public class ExpedienteController {
         this.auditService = auditService;
     }
 
-    public record CrearExpedienteRequest(Integer convocatoriaId, String resumen, BigDecimal importeOfertado) {}
+    public record CrearExpedienteRequest(
+        Integer convocatoriaId,
+        String resumen,
+        BigDecimal importeOfertado
+    ) {}
+
     public record CambioEstadoRequest(String estado) {}
 
     @PostMapping
     public ResponseEntity<?> crear(@RequestBody CrearExpedienteRequest req, Authentication auth) {
         Integer empresaId = (Integer) auth.getCredentials();
+
         appJdbc.update(
             "INSERT INTO expedientes (convocatoria_id, empresa_id, resumen, importe_ofertado, estado) VALUES (?, ?, ?, ?, 'PRESENTADO')",
             req.convocatoriaId(), empresaId, req.resumen(), req.importeOfertado()
         );
-        auditService.registrar("CREAR_EXPEDIENTE", "OK", String.valueOf(empresaId), String.valueOf(req.convocatoriaId()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Expediente presentado"));
+
+        auditService.registrar(
+            "CREAR_EXPEDIENTE",
+            "OK",
+            String.valueOf(empresaId),
+            String.valueOf(req.convocatoriaId())
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(Map.of("message", "Expediente presentado"));
     }
 
     @GetMapping("/mios")
-    public List> listarMios(Authentication auth) {
+    public List<Map<String, Object>> listarMios(Authentication auth) {
         Integer empresaId = (Integer) auth.getCredentials();
-        return appJdbc.queryForList("SELECT * FROM expedientes WHERE empresa_id = ? ORDER BY id DESC", empresaId);
+
+        return appJdbc.queryForList(
+            "SELECT * FROM expedientes WHERE empresa_id = ? ORDER BY id DESC",
+            empresaId
+        );
     }
 
     @GetMapping
-    public List> listarTodos() {
-        return appJdbc.queryForList("SELECT * FROM expedientes ORDER BY id DESC");
+    public List<Map<String, Object>> listarTodos() {
+        return appJdbc.queryForList(
+            "SELECT * FROM expedientes ORDER BY id DESC"
+        );
     }
 
     @PatchMapping("/{id}/estado")
-    public ResponseEntity<?> cambiarEstado(@PathVariable Integer id, @RequestBody CambioEstadoRequest req, Authentication auth) {
+    public ResponseEntity<?> cambiarEstado(
+        @PathVariable Integer id,
+        @RequestBody CambioEstadoRequest req,
+        Authentication auth
+    ) {
         Integer gestorId = (Integer) auth.getCredentials();
-        var rows = appJdbc.queryForList("SELECT estado FROM expedientes WHERE id = ?", id);
+
+        var rows = appJdbc.queryForList(
+            "SELECT estado FROM expedientes WHERE id = ?",
+            id
+        );
+
         if (rows.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
+
         String estadoActual = (String) rows.get(0).get("estado");
         String nuevoEstado = req.estado().toUpperCase();
 
-        if (!TRANSICIONES_VALIDAS.getOrDefault(estadoActual, Set.of()).contains(nuevoEstado)) {
-            auditService.registrar("CAMBIO_ESTADO", "DENIED", String.valueOf(gestorId), String.valueOf(id));
-            return ResponseEntity.badRequest().body(Map.of("error", "Transición no permitida de " + estadoActual + " a " + nuevoEstado));
+        if (!TRANSICIONES_VALIDAS
+                .getOrDefault(estadoActual, Set.of())
+                .contains(nuevoEstado)) {
+
+            auditService.registrar(
+                "CAMBIO_ESTADO",
+                "DENIED",
+                String.valueOf(gestorId),
+                String.valueOf(id)
+            );
+
+            return ResponseEntity.badRequest().body(
+                Map.of("error", "Transición no permitida de "
+                    + estadoActual + " a " + nuevoEstado)
+            );
         }
 
-        appJdbc.update("UPDATE expedientes SET estado = ?, gestor_id = ? WHERE id = ?", nuevoEstado, gestorId, id);
-        auditService.registrar("CAMBIO_ESTADO_" + nuevoEstado, "OK", String.valueOf(gestorId), String.valueOf(id));
-        return ResponseEntity.ok(Map.of("id", id, "estado", nuevoEstado));
+        appJdbc.update(
+            "UPDATE expedientes SET estado = ?, gestor_id = ? WHERE id = ?",
+            nuevoEstado, gestorId, id
+        );
+
+        auditService.registrar(
+            "CAMBIO_ESTADO_" + nuevoEstado,
+            "OK",
+            String.valueOf(gestorId),
+            String.valueOf(id)
+        );
+
+        return ResponseEntity.ok(
+            Map.of("id", id, "estado", nuevoEstado)
+        );
     }
 }

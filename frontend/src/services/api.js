@@ -33,6 +33,21 @@ api.interceptors.request.use((config) => {
 // Obtener el listado de convocatorias
 export async function getConvocatorias() {
   const response = await api.get('/convocatorias');
+
+  return response.data;
+}
+
+// Crear una nueva convocatoria
+export async function crearConvocatoria(datos) {
+  const response = await api.post('/convocatorias', datos);
+
+  return response.data;
+}
+
+// Consultar los registros de auditoría
+export async function getLogsAuditoria() {
+  const response = await api.get('/audit/logs');
+
   return response.data;
 }
 
