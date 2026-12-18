@@ -36,14 +36,29 @@ CREATE TABLE convocatorias (
     estado VARCHAR(30) DEFAULT 'ABIERTA'
 );
 
+CREATE TABLE expedientes (
+    id SERIAL PRIMARY KEY,
+    convocatoria_id INT NOT NULL REFERENCES convocatorias(id),
+    empresa_id INT NOT NULL REFERENCES usuarios(id),
+    gestor_id INT REFERENCES usuarios(id),
+    resumen TEXT NOT NULL,
+    importe_ofertado NUMERIC(12, 2) NOT NULL,
+    estado VARCHAR(30) NOT NULL DEFAULT 'PRESENTADO'
+        CHECK (estado IN ('PRESENTADO', 'EN_EVALUACION', 'ADJUDICADO', 'DENEGADO')),
+    fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 INSERT INTO usuarios (nif_cif, email, password_hash, rol) VALUES
-('B12345678', 'empresa@licitasec.local', '$2a$10$dummyhashclient1234567890', 'CLIENTE'),
-('11111111A', 'tecnico@licitasec.local', '$2a$10$dummyhashgestor1234567890', 'GESTOR'),
-('00000000T', 'admin@licitasec.local', '$2a$10$dummyhashadmin1234567890', 'ADMIN');
+('B12345678', 'empresa@licitasec.local', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CLIENTE'),
+('11111111A', 'tecnico@licitasec.local', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'GESTOR'),
+('00000000T', 'admin@licitasec.local',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ADMIN');
 
 INSERT INTO convocatorias (titulo, descripcion, presupuesto_max, fecha_limite, estado) VALUES
 ('Suministro de servidores seguros 2027', 'Adquisición de infraestructura rack y firewalls perimetrales.', 120000.00, '2027-02-15 23:59:59', 'ABIERTA'),
 ('Auditoría de seguridad red municipal', 'Servicio de pentesting y análisis de vulnerabilidades.', 45000.00, '2027-01-30 23:59:59', 'ABIERTA');
+
+INSERT INTO expedientes (convocatoria_id, empresa_id, gestor_id, resumen, importe_ofertado, estado) VALUES
+(1, 1, 2, 'Propuesta inicial de servidores rack redundantes', 110000.00, 'PRESENTADO');
 
 
 \c licitasec_audit
