@@ -1,18 +1,20 @@
-
 # LicitaSec
-
-Proyecto de la asignatura de Programación Segura
-del grado de Ingeniería de Ciberseguridad.
 
 ## Grupo 14
 
 - Roc Reverté Inglés
 - Daniel Baena Sánchez
 
-Nos hemos repartido el trabajo de forma que Roc
-se encarga principalmente del frontend y de la
-documentación, mientras que Daniel se encarga
-del backend y de las bases de datos.
+Inicialmente nos hemos repartido el trabajo de
+forma que Roc se encarga principalmente del
+frontend y de la documentación, mientras que
+Daniel se encarga del backend y de las bases
+de datos.
+
+Durante el desarrollo también hemos realizado
+cambios en el backend para completar las
+validaciones, los permisos y las pruebas de
+seguridad de la aplicación.
 
 ## 1. Sobre el proyecto
 
@@ -24,10 +26,22 @@ que permita realizar diferentes acciones según
 el perfil del usuario, aplicando los controles
 de seguridad que hemos trabajado en la asignatura.
 
-Para esta primera fase de la AA1.2 nos hemos
+En la primera fase de la AA1.2 nos hemos
 centrado en configurar el entorno, crear las dos
 bases de datos y conseguir que el frontend muestre
 información real obtenida a través del backend.
+
+Una vez comprobado que todas las partes se
+comunican correctamente, hemos implementado
+el inicio y cierre de sesión, los permisos
+según el perfil del usuario, la gestión de
+expedientes y el registro de los eventos
+de auditoría.
+
+También hemos realizado diferentes pruebas
+para comprobar que los controles de seguridad
+funcionan tanto desde el frontend como
+directamente desde la API.
 
 ## 2. Tecnologías utilizadas
 
@@ -45,8 +59,18 @@ información real obtenida a través del backend.
 | Docker Compose | 5.6.0 |
 
 Hemos utilizado Visual Studio Code como editor,
-GitHub para trabajar en equipo y Ubuntu mediante
-WSL 2 como entorno de desarrollo y pruebas.
+GitHub y GitHub Desktop para trabajar en equipo
+y Ubuntu mediante WSL 2 como entorno de desarrollo
+y pruebas.
+
+También hemos utilizado Spring Security para
+gestionar la autenticación y los permisos,
+BCrypt para almacenar las contraseñas mediante
+hashes y JWT para identificar a los usuarios
+autenticados.
+
+Para las pruebas automáticas del backend hemos
+utilizado JUnit, Mockito y MockMvc.
 
 ## 3. Funcionamiento de la aplicación
 
@@ -54,27 +78,161 @@ El frontend está desarrollado con React y se
 comunica con el backend mediante Axios.
 
 El backend está desarrollado con Spring Boot
-y es el encargado de consultar las bases de datos.
+y es el encargado de comprobar los permisos,
+validar los datos recibidos y realizar las
+consultas a las bases de datos.
 
 El funcionamiento general es el siguiente:
 
 React -> API REST -> Spring Boot -> PostgreSQL
+
+### 3.1. Bases de datos
 
 Hemos creado dos bases de datos independientes:
 
 - licitasec_app: datos de la aplicación.
 - licitasec_audit: registros internos de auditoría.
 
-Cada una tiene su propio usuario y sus propios
-permisos para evitar que el usuario de aplicación
-pueda acceder a los registros de auditoría.
+En licitasec_app tenemos las siguientes tablas:
+
+- usuarios
+- convocatorias
+- expedientes
+
+En licitasec_audit tenemos la tabla:
+
+- logs_auditoria
+
+Cada base de datos tiene su propio usuario
+y sus propios permisos.
+
+El usuario app_user se utiliza para las
+operaciones de la aplicación y el usuario
+audit_user para consultar y registrar los
+eventos de auditoría.
+
+Hemos configurado los permisos para evitar
+que un usuario SQL pueda conectarse a la
+base de datos que no le corresponde.
+
+Además, audit_user puede consultar e insertar
+registros de auditoría, pero no puede modificarlos
+ni eliminarlos mediante UPDATE o DELETE.
+
+### 3.2. Perfiles de usuario
+
+Actualmente tenemos tres perfiles de usuario
+con diferentes funcionalidades.
+
+#### CLIENTE
+
+- Consultar las convocatorias disponibles.
+- Presentar un expediente.
+- Consultar sus propios expedientes.
+- Consultar el estado de sus propuestas.
+- Cerrar sesión.
+
+#### GESTOR
+
+- Consultar los expedientes presentados.
+- Iniciar la evaluación de un expediente.
+- Adjudicar o denegar un expediente.
+- Consultar el estado de los expedientes.
+- Cerrar sesión.
+
+#### ADMIN
+
+- Consultar las convocatorias.
+- Crear nuevas convocatorias.
+- Consultar los expedientes.
+- Consultar los registros de auditoría.
+- Cerrar sesión.
+
+Las convocatorias también se pueden consultar
+sin iniciar sesión.
+
+Una vez que el usuario inicia sesión, el frontend
+muestra el panel correspondiente a su perfil.
+
+El backend vuelve a comprobar los permisos
+en cada petición para evitar que un usuario
+pueda realizar acciones que no le corresponden
+accediendo directamente a la API.
+
+### 3.3. Gestión de expedientes
+
+Cuando un cliente presenta un expediente,
+este se guarda inicialmente con el estado
+PRESENTADO.
+
+A partir de este momento, el gestor puede
+iniciar su evaluación y posteriormente
+adjudicarlo o denegarlo.
+
+Los estados que hemos definido son los siguientes:
+
+| Estado | Descripción |
+|---|---|
+| PRESENTADO | El cliente ha presentado el expediente |
+| EN_EVALUACION | El gestor ha iniciado la evaluación |
+| ADJUDICADO | El expediente ha sido adjudicado |
+| DENEGADO | El expediente ha sido denegado |
+
+Los cambios de estado permitidos son:
+
+- PRESENTADO -> EN_EVALUACION
+- EN_EVALUACION -> ADJUDICADO
+- EN_EVALUACION -> DENEGADO
+
+Una vez que un expediente ha sido adjudicado
+o denegado, no se permiten más cambios de estado.
+
+También hemos implementado comprobaciones para
+evitar que un gestor pueda modificar un expediente
+que ya tiene asignado otro gestor.
+
+### 3.4. Registro de auditoría
+
+Hemos implementado un sistema de auditoría
+para guardar información sobre las acciones
+que se realizan dentro de la aplicación.
+
+Algunos de los eventos que registramos son:
+
+- Inicios de sesión correctos.
+- Intentos de inicio de sesión incorrectos.
+- Creación de convocatorias.
+- Presentación de expedientes.
+- Cambios de estado.
+- Intentos de realizar cambios de estado no permitidos.
+
+Cada registro contiene los siguientes campos:
+
+| Campo | Descripción |
+|---|---|
+| id | Identificador del registro |
+| fecha_hora | Fecha y hora del evento |
+| accion | Acción realizada |
+| resultado | Resultado de la operación |
+| request_id | Identificador asociado al evento |
+| actor_id | Identificador del usuario |
+| recurso_id | Identificador del recurso afectado |
+
+De esta forma podemos consultar qué usuario
+ha realizado una acción, cuándo la ha realizado
+y cuál ha sido el resultado.
 
 ## 4. Estructura del proyecto
 
 - backend/: código del backend.
+- backend/src/main/: código de la aplicación.
+- backend/src/test/: pruebas automáticas.
 - frontend/: código del frontend.
+- frontend/src/components/: componentes de React.
+- frontend/src/services/: comunicación con la API.
 - database/: script de creación de las bases de datos.
-- docs/: documentación y evidencias del proyecto.
+- docs/: documentación del proyecto.
+- docs/evidencias/: evidencias de las pruebas realizadas.
 - docker-compose.yml: configuración de PostgreSQL.
 
 ## 5. Requisitos para ejecutar el proyecto
@@ -91,6 +249,15 @@ Antes de arrancar la aplicación necesitamos tener:
 En caso de utilizar Windows con WSL 2, hay que
 activar la integración de Ubuntu en Docker Desktop.
 
+También tenemos que comprobar que los siguientes
+puertos estén disponibles:
+
+| Puerto | Servicio |
+|---|---|
+| 5432 | PostgreSQL |
+| 8080 | Spring Boot |
+| 5173 | Frontend |
+
 ## 6. Cómo arrancar el proyecto
 
 ### 6.1. Clonar el repositorio
@@ -101,6 +268,17 @@ Desde una terminal:
 git clone https://github.com/DaniiBaenaa/LicitaSec.git
 cd LicitaSec
 git checkout develop
+```
+
+La rama develop es donde vamos integrando
+los cambios del proyecto.
+
+Mientras los últimos cambios estén pendientes
+de integrar, podemos consultar la rama de
+desarrollo de los perfiles mediante:
+
+```bash
+git checkout feature/frontend-perfiles
 ```
 
 ### 6.2. Arrancar las bases de datos
@@ -121,6 +299,20 @@ La primera vez que se inicializa el volumen,
 el script database/init.sql crea las bases de
 datos, los usuarios SQL, las tablas y los datos
 de prueba.
+
+Si el contenedor ya existe y está detenido,
+podemos volver a arrancarlo mediante:
+
+```bash
+docker compose start postgres
+```
+
+Los datos se mantienen almacenados en el
+volumen de Docker aunque apaguemos el ordenador.
+
+Los cambios realizados en init.sql no se
+aplican automáticamente sobre un volumen
+que ya ha sido inicializado.
 
 ### 6.3. Arrancar el backend
 
@@ -147,6 +339,13 @@ las convocatorias desde:
 
 http://localhost:8080/api/convocatorias
 
+También podemos comprobar que la API responde
+desde la terminal mediante:
+
+```bash
+curl -i http://localhost:8080/api/convocatorias
+```
+
 ### 6.4. Arrancar el frontend
 
 Sin cerrar la terminal del backend, abrimos
@@ -167,6 +366,36 @@ dependencias mediante npm install. Nos falta
 comprobar la instalación desde un clon limpio
 utilizando npm ci.
 
+### 6.5. Ejecutar las pruebas del backend
+
+Desde la carpeta backend podemos ejecutar
+todas las pruebas automáticas mediante:
+
+```bash
+bash mvnw clean test
+```
+
+Este comando elimina los archivos de compilaciones
+anteriores, vuelve a compilar el proyecto y
+ejecuta las pruebas.
+
+Los informes de las pruebas se generan en:
+
+backend/target/surefire-reports/
+
+### 6.6. Detener la aplicación
+
+Para detener el frontend y el backend podemos
+pulsar Ctrl + C en sus respectivas terminales.
+
+Para detener PostgreSQL sin eliminar los datos
+guardados utilizamos el siguiente comando desde
+la raíz del proyecto:
+
+```bash
+docker compose stop
+```
+
 ## 7. Usuarios de prueba
 
 Actualmente tenemos tres usuarios ficticios
@@ -178,9 +407,19 @@ creados en la base de datos.
 | GESTOR | tecnico@licitasec.local |
 | ADMIN | admin@licitasec.local |
 
-De momento estos usuarios tienen hashes ficticios,
-ya que todavía no hemos implementado el inicio
-de sesión.
+La contraseña que utilizamos en el entorno
+local de pruebas es 123456.
+
+Las contraseñas se almacenan en la base de
+datos mediante hashes BCrypt.
+
+Hemos utilizado estos usuarios para comprobar
+el funcionamiento de los diferentes perfiles
+y los permisos de cada uno de ellos.
+
+Estas credenciales son únicamente para realizar
+las pruebas de la asignatura y no deben utilizarse
+en un entorno de producción.
 
 ## 8. Pruebas realizadas
 
@@ -190,13 +429,18 @@ Para comprobar los datos directamente desde
 PostgreSQL hemos utilizado:
 
 ```bash
-docker compose exec postgres psql -U app_user -d licitasec_app -c "SELECT * FROM convocatorias;"
+docker compose exec postgres psql -U app_user -d licitasec_app -c "SELECT id, titulo FROM convocatorias ORDER BY id;"
 ```
 
-Resultado esperado: las dos convocatorias de prueba.
+Resultado esperado: que aparezcan las mismas
+convocatorias que tenemos en el frontend.
 
 Resultado obtenido: aparecen las dos convocatorias
-y coinciden con las que muestra el frontend.
+iniciales y la nueva convocatoria que hemos
+creado desde el panel del administrador.
+
+Los datos coinciden con los que devuelve la API
+y con los que muestra React.
 
 ### 8.2. Separación de las bases de datos
 
@@ -204,22 +448,29 @@ Hemos intentado acceder a la base de datos de
 auditoría con el usuario de aplicación:
 
 ```bash
-docker compose exec postgres psql -U app_user -d licitasec_audit -c "SELECT current_database();"
+docker compose exec -T postgres psql -U app_user -d licitasec_audit -c "SELECT COUNT(*) FROM logs_auditoria;"
 ```
 
 También hemos realizado la prueba contraria:
 
 ```bash
-docker compose exec postgres psql -U audit_user -d licitasec_app -c "SELECT current_database();"
+docker compose exec -T postgres psql -U audit_user -d licitasec_app -c "SELECT COUNT(*) FROM usuarios;"
 ```
 
 Resultado esperado: acceso denegado.
 
 Resultado obtenido: PostgreSQL rechaza las
-conexiones por falta del permiso CONNECT.
+dos conexiones por falta del permiso CONNECT.
 
-Nos queda guardar una captura completa de la
-primera prueba.
+También hemos comprobado los permisos que
+tiene audit_user sobre la tabla logs_auditoria.
+
+| Permiso | Resultado |
+|---|---|
+| SELECT | Permitido |
+| INSERT | Permitido |
+| UPDATE | Denegado |
+| DELETE | Denegado |
 
 ### 8.3. Comprobación del frontend
 
@@ -234,7 +485,12 @@ Resultado esperado: que ambos comandos se ejecuten
 sin errores.
 
 Resultado obtenido: ambos comandos se han
-ejecutado correctamente en Ubuntu WSL 2.
+ejecutado correctamente.
+
+En la última comprobación realizada desde
+PowerShell, Vite ha procesado 95 módulos y ha
+generado los archivos de producción dentro
+de la carpeta dist.
 
 ### 8.4. Error de conexión con el backend
 
@@ -254,6 +510,238 @@ El resultado ha sido el esperado. La aplicación
 muestra el error y vuelve a cargar los datos
 cuando se recupera la conexión.
 
+### 8.5. Autenticación y permisos
+
+Hemos realizado diferentes peticiones directamente
+a la API mediante curl para comprobar que los
+permisos también se aplican desde el backend.
+
+Primero hemos realizado las peticiones sin
+iniciar sesión.
+
+| Método | Endpoint | Resultado |
+|---|---|---|
+| GET | /api/convocatorias | 200 |
+| GET | /api/expedientes | 401 |
+| GET | /api/audit/logs | 401 |
+| POST | /api/auth/logout | 401 |
+
+Después hemos iniciado sesión con el usuario
+CLIENTE y hemos repetido diferentes peticiones
+utilizando el mismo token JWT.
+
+| Método | Endpoint | Resultado |
+|---|---|---|
+| GET | /api/expedientes/mios | 200 |
+| GET | /api/expedientes | 403 |
+| GET | /api/audit/logs | 403 |
+| GET | /api/expedientes/mios | 200 |
+
+Durante estas pruebas hemos detectado que
+inicialmente el backend devolvía un código
+401 cuando un usuario autenticado intentaba
+acceder a un recurso para el que no tenía
+permisos.
+
+Hemos corregido la configuración de Spring
+Security y hemos vuelto a realizar las pruebas.
+
+Actualmente diferenciamos los siguientes casos:
+
+- 401: el usuario no está autenticado correctamente.
+- 403: el usuario está autenticado pero no tiene permisos.
+
+También hemos comprobado que después de recibir
+un error 403 el cliente puede seguir consultando
+sus propios expedientes sin volver a iniciar sesión.
+
+### 8.6. Validación de expedientes
+
+Hemos implementado validaciones en el frontend
+y en el backend para comprobar los datos que
+introduce el cliente al presentar una propuesta.
+
+Para comprobar las validaciones del backend
+hemos enviado directamente peticiones a la API
+mediante curl sin utilizar el formulario de React.
+
+Los resultados obtenidos han sido los siguientes:
+
+| Prueba | Código HTTP |
+|---|---|
+| Importe negativo | 400 |
+| Importe igual a cero | 400 |
+| Importe superior al presupuesto máximo | 400 |
+| Resumen vacío | 400 |
+| Convocatoria inexistente | 404 |
+| Importe con más de dos decimales | 400 |
+
+En todos estos casos el backend ha rechazado
+la petición y ha devuelto un mensaje indicando
+el motivo del error.
+
+### 8.7. Persistencia de expedientes
+
+Antes de presentar un nuevo expediente hemos
+consultado los registros que teníamos guardados
+en PostgreSQL.
+
+```bash
+docker compose exec -T postgres psql -U app_user -d licitasec_app -c "SELECT id, convocatoria_id, empresa_id, importe_ofertado, estado FROM expedientes ORDER BY id;"
+```
+
+Inicialmente teníamos dos expedientes.
+
+Después hemos presentado un nuevo expediente
+con un importe de 98.500 euros y hemos vuelto
+a realizar la misma consulta.
+
+Resultado esperado: que aparezca un nuevo
+expediente con el estado PRESENTADO.
+
+Resultado obtenido: aparece un tercer expediente
+con el importe indicado y asociado al cliente
+que ha realizado la petición.
+
+También hemos comprobado que se ha generado
+el registro correspondiente en la base de
+datos de auditoría.
+
+### 8.8. Cambios de estado
+
+Hemos utilizado el expediente número 3 para
+comprobar los cambios de estado permitidos.
+
+Primero hemos intentado pasar directamente
+del estado PRESENTADO al estado ADJUDICADO.
+
+Resultado esperado: que el backend rechace
+la operación.
+
+Resultado obtenido: el backend devuelve un
+código 400 y el expediente mantiene el estado
+PRESENTADO.
+
+Después hemos realizado los cambios de estado
+en el orden permitido.
+
+| Estado inicial | Nuevo estado | Código HTTP |
+|---|---|---|
+| PRESENTADO | ADJUDICADO | 400 |
+| PRESENTADO | EN_EVALUACION | 200 |
+| EN_EVALUACION | DENEGADO | 200 |
+
+Finalmente hemos consultado PostgreSQL y hemos
+comprobado que el expediente tiene el estado
+DENEGADO y el identificador del gestor que
+ha realizado la operación.
+
+También hemos iniciado sesión como cliente
+y hemos comprobado que aparece el mismo estado
+en el apartado Mis expedientes.
+
+### 8.9. Comprobación de los registros de auditoría
+
+Para comprobar los eventos relacionados con
+el expediente número 3 hemos utilizado:
+
+```bash
+docker compose exec -T postgres psql -U audit_user -d licitasec_audit -c "SELECT id, fecha_hora, accion, resultado, actor_id, recurso_id FROM logs_auditoria WHERE recurso_id = '3' AND (accion = 'CREAR_EXPEDIENTE' OR accion LIKE 'CAMBIO_ESTADO%') ORDER BY id;"
+```
+
+Los registros obtenidos durante las pruebas
+han sido los siguientes:
+
+| ID | Acción | Resultado |
+|---|---|---|
+| 23 | CREAR_EXPEDIENTE | OK |
+| 25 | CAMBIO_ESTADO | DENIED |
+| 26 | CAMBIO_ESTADO_EN_EVALUACION | OK |
+| 27 | CAMBIO_ESTADO_DENEGADO | OK |
+
+De esta forma hemos comprobado que podemos
+seguir las diferentes acciones realizadas
+sobre un mismo expediente, incluyendo los
+intentos de cambio de estado no permitidos.
+
+### 8.10. Pruebas automáticas del backend
+
+Hemos creado dos archivos de pruebas:
+
+- SecurityPermissionsTest.java
+- ExpedienteValidacionTest.java
+
+Para ejecutar todas las pruebas hemos utilizado:
+
+```bash
+bash mvnw clean test
+```
+
+Los resultados obtenidos han sido los siguientes:
+
+| Archivo | Pruebas | Fallos | Errores |
+|---|---|---|---|
+| SecurityPermissionsTest.java | 4 | 0 | 0 |
+| ExpedienteValidacionTest.java | 12 | 0 | 0 |
+| Total | 16 | 0 | 0 |
+
+El resultado final de Maven ha sido:
+
+```text
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+
+BUILD SUCCESS
+```
+
+### 8.11. Primer ciclo TDD
+
+Hemos realizado un ciclo TDD para comprobar
+que un usuario sin autenticar no pueda cerrar
+sesión mediante la API.
+
+#### RED
+
+Primero hemos creado una prueba que esperaba
+recibir un código 401 al realizar una petición
+a /api/auth/logout sin estar autenticado.
+
+La prueba ha fallado porque el backend devolvía
+un código 200.
+
+```text
+Status expected:<401> but was:<200>
+```
+
+#### GREEN
+
+Hemos modificado la configuración de Spring
+Security para que sea necesario estar autenticado
+para realizar esta operación.
+
+Después hemos vuelto a ejecutar las pruebas
+y las cuatro se han completado correctamente.
+
+```text
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+```
+
+#### REFACTOR
+
+Una vez comprobado que las pruebas funcionaban,
+hemos reorganizado parte de la configuración
+de seguridad para facilitar su mantenimiento.
+
+Finalmente hemos vuelto a ejecutar las pruebas
+para comprobar que los cambios realizados no
+afectaban al funcionamiento anterior.
+
+```text
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+```
+
+Hemos guardado los resultados de las tres fases
+en la carpeta docs/evidencias/tdd/.
+
 ## 9. Organización del repositorio
 
 Para trabajar en paralelo estamos utilizando
@@ -261,14 +749,20 @@ GitFlow con las siguientes ramas:
 
 - main: versión estable del proyecto.
 - develop: rama donde integramos los cambios.
-- feature/backend-db: trabajo del backend.
-- feature/frontend-docs: frontend y documentación.
+- feature/backend-db: configuración inicial del backend y las bases de datos.
+- feature/frontend-docs: frontend inicial y documentación.
+- feature/auth-rbac-tdd: autenticación, permisos y pruebas.
+- feature/frontend-perfiles: paneles de usuario e integración con el backend.
 
-Cada uno trabaja en su rama y después integramos
-los cambios mediante Pull Requests vinculadas
-a las issues correspondientes.
+Durante esta segunda fase también hemos realizado
+cambios en las validaciones del backend, las
+pruebas automáticas y la configuración de seguridad
+desde la rama feature/frontend-perfiles.
 
-## 10. Estado del proyecto - 11/12/2026
+Integramos los cambios mediante Pull Requests
+vinculadas a las issues correspondientes.
+
+## 10. Estado del proyecto - 18/12/2026
 
 Tareas realizadas:
 
@@ -282,16 +776,32 @@ Tareas realizadas:
 - [x] Conexión entre React, Spring Boot y PostgreSQL.
 - [x] Comprobación de errores de conexión.
 - [x] Compilación del frontend.
+- [x] Inicio y cierre de sesión.
+- [x] Autenticación mediante JWT.
+- [x] Almacenamiento de contraseñas mediante BCrypt.
+- [x] Implementación de los tres perfiles de usuario.
+- [x] Control de acceso según el rol.
+- [x] Creación de convocatorias.
+- [x] Presentación y consulta de expedientes.
+- [x] Validación de datos en el frontend y el backend.
+- [x] Control de los cambios de estado.
+- [x] Registro automático de eventos de auditoría.
+- [x] Comprobación de la persistencia de los datos.
+- [x] Comprobación de los permisos SQL de auditoría.
+- [x] Primer ciclo TDD.
+- [x] Ejecución de las 16 pruebas automáticas del backend.
 
 Tareas pendientes:
 
-- [ ] Inicio y cierre de sesión.
-- [ ] Permisos según el rol y el recurso.
-- [ ] Gestión de archivos.
-- [ ] Registro automático de eventos de auditoría.
+- [ ] Completar las pruebas con diferentes usuarios del mismo rol.
+- [ ] Gestión segura de archivos.
 - [ ] Control criptográfico.
-- [ ] Ciclos TDD.
+- [ ] Segundo ciclo TDD.
+- [ ] Completar la documentación y las evidencias.
+- [ ] Revisar la gestión de las credenciales.
 - [ ] Verificación de la build desde un clon limpio.
+- [ ] Comprobación del proyecto en otra máquina Linux.
+- [ ] Preparación de la release final.
 
 ## 11. Documentación
 
@@ -305,15 +815,51 @@ documentación técnica del proyecto:
 - uso_ia.md
 - evidencias/
 
+Dentro de la carpeta evidencias vamos guardando
+las capturas y los resultados de las diferentes
+pruebas que realizamos durante el desarrollo
+del proyecto.
+
+También hemos creado una carpeta específica
+para guardar los resultados de las diferentes
+fases del ciclo TDD.
+
 ## 12. Seguridad
+
+Durante el desarrollo de la aplicación hemos
+implementado diferentes medidas de seguridad:
+
+- Separación de las bases de datos.
+- Configuración de permisos SQL.
+- Almacenamiento de contraseñas mediante BCrypt.
+- Autenticación mediante JWT.
+- Autorización mediante Spring Security.
+- Comprobación de permisos desde el backend.
+- Consultas SQL parametrizadas.
+- Validación de los datos recibidos.
+- Control de los cambios de estado.
+- Registro de eventos de auditoría.
+- Configuración de CORS.
+- Gestión de errores desde el frontend.
+
+El frontend no accede directamente a PostgreSQL
+y las credenciales de las bases de datos no
+se encuentran en el código de React.
+
+Aunque el frontend muestra diferentes opciones
+según el usuario que ha iniciado sesión, los
+permisos también se comprueban desde el backend.
+
+De esta forma evitamos que un usuario pueda
+saltarse los controles del frontend realizando
+peticiones directamente a la API.
 
 El proyecto todavía se encuentra en desarrollo.
 
 Las credenciales que tenemos actualmente son
 para el entorno local de pruebas.
 
-Para las siguientes entregas nos queda mejorar
-la gestión de estas credenciales, implementar
-los controles de acceso y completar las pruebas
+Para las siguientes entregas nos queda completar
+la gestión segura de archivos, implementar el
+control criptográfico y ampliar las pruebas
 de seguridad.
-s

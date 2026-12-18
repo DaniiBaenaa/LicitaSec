@@ -18,7 +18,7 @@ public class AuditController {
     }
 
     @GetMapping("/logs")
-    public List> listarLogs() {
+    public List<Map<String, Object>> listarLogs() {
         return auditService.listarLogs();
     }
 }

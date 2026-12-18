@@ -48,10 +48,12 @@ CREATE TABLE expedientes (
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Usuarios ficticios de demostración con contraseñas BCrypt
+
 INSERT INTO usuarios (nif_cif, email, password_hash, rol) VALUES
-('B12345678', 'empresa@licitasec.local', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CLIENTE'),
-('11111111A', 'tecnico@licitasec.local', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'GESTOR'),
-('00000000T', 'admin@licitasec.local',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ADMIN');
+('B12345678', 'empresa@licitasec.local', '$2a$10$dRkN7KNVXgHx/ZKf03sjpucMG3A6DV5oAWDLa0lCc4Wa8OExqTGf.', 'CLIENTE'),
+('11111111A', 'tecnico@licitasec.local', '$2a$10$PJm8G4mRRNQBxOvbNFA6Zuv5nF/r2elwemmkt2GyWFczg4yrf2izq', 'GESTOR'),
+('00000000T', 'admin@licitasec.local', '$2a$10$I8MiDMFhgjXwk7wdMYRHXuOg6R4ZKjezqhSM4lxIPI.r9zknFy2HO', 'ADMIN');
 
 INSERT INTO convocatorias (titulo, descripcion, presupuesto_max, fecha_limite, estado) VALUES
 ('Suministro de servidores seguros 2027', 'Adquisición de infraestructura rack y firewalls perimetrales.', 120000.00, '2027-02-15 23:59:59', 'ABIERTA'),
@@ -59,7 +61,6 @@ INSERT INTO convocatorias (titulo, descripcion, presupuesto_max, fecha_limite, e
 
 INSERT INTO expedientes (convocatoria_id, empresa_id, gestor_id, resumen, importe_ofertado, estado) VALUES
 (1, 1, 2, 'Propuesta inicial de servidores rack redundantes', 110000.00, 'PRESENTADO');
-
 
 \c licitasec_audit
 
