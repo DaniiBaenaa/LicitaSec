@@ -48,6 +48,22 @@ CREATE TABLE expedientes (
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Documentos asociados a los expedientes
+
+CREATE TABLE documentos (
+    id SERIAL PRIMARY KEY,
+    expediente_id INT NOT NULL REFERENCES expedientes(id),
+    usuario_id INT NOT NULL REFERENCES usuarios(id),
+    nombre_original VARCHAR(255) NOT NULL,
+    nombre_almacenado VARCHAR(255) UNIQUE NOT NULL,
+    tipo_mime VARCHAR(100) NOT NULL,
+    tamano_bytes BIGINT NOT NULL CHECK (tamano_bytes > 0),
+    fecha_subida TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_documentos_expediente
+    ON documentos(expediente_id);
+
 -- Usuarios ficticios de demostración con contraseñas BCrypt
 
 INSERT INTO usuarios (nif_cif, email, password_hash, rol) VALUES

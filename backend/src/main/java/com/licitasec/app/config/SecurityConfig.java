@@ -55,6 +55,11 @@ public class SecurityConfig {
 
         config.setAllowedHeaders(List.of("*"));
 
+        // Permitir al frontend consultar el nombre del archivo
+        config.setExposedHeaders(
+            List.of("Content-Disposition")
+        );
+
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();
 
@@ -136,6 +141,24 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.PATCH, "/api/expedientes/*/estado"
                 ).hasRole(GESTOR)
+
+                // Subida de documentos
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/expedientes/*/documentos"
+                ).hasRole(CLIENTE)
+
+                // Consulta de documentos
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/expedientes/*/documentos"
+                ).hasAnyRole(CLIENTE, GESTOR, ADMIN)
+
+                // Descarga de documentos
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/documentos/*/descarga"
+                ).hasAnyRole(CLIENTE, GESTOR, ADMIN)
 
                 // Consulta de registros de auditoría
                 .requestMatchers(
