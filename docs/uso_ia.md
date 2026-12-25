@@ -1,1 +1,0 @@
-Hemos utilizado IA para la documentacion y para ayudarnos con el codigo, Roc ha usado chatgpt y Daniel ha usado Gemini.
