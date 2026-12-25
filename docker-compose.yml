@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16.4
+    container_name: licitasec_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root_password_local
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - licitasec_net
+
+networks:
+  licitasec_net:
+    driver: bridge

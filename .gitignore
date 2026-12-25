@@ -1,0 +1,15 @@
+.env
+*.env
+
+target/
+dist/
+build/
+node_modules/
+
+.vscode/
+.idea/
+*.iml
+.DS_Store
+
+# Almacenamiento local de documentos
+/backend/storage/
