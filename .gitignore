@@ -10,3 +10,6 @@ node_modules/
 .idea/
 *.iml
 .DS_Store
+
+# Almacenamiento local de documentos
+/backend/storage/

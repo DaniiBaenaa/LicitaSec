@@ -1,6 +1,7 @@
 package com.licitasec.app.config;
 
-import com.licitasec.app.security.JwtAuthFilter;
+import java.util.List;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -17,7 +18,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.List;
+import com.licitasec.app.security.JwtAuthFilter;
 
 @Configuration
 @EnableMethodSecurity
@@ -32,10 +33,8 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    // Configuración CORS para el frontend React
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-
         CorsConfiguration config = new CorsConfiguration();
 
         config.setAllowedOrigins(
@@ -55,6 +54,10 @@ public class SecurityConfig {
 
         config.setAllowedHeaders(List.of("*"));
 
+        config.setExposedHeaders(
+            List.of("Content-Disposition")
+        );
+
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();
 
@@ -63,7 +66,6 @@ public class SecurityConfig {
         return source;
     }
 
-    // Configuración de seguridad y permisos de la API
     @Bean
     public SecurityFilterChain securityFilterChain(
         HttpSecurity http,
@@ -77,28 +79,23 @@ public class SecurityConfig {
                 .configurationSource(corsConfigurationSource())
             )
 
-            // Autenticación sin sesiones de servidor
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
 
-            // Gestión de errores de autenticación y autorización
             .exceptionHandling(ex -> ex
-
-                // Usuario sin autenticar: HTTP 401
                 .authenticationEntryPoint(
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
                 )
 
-                // Usuario autenticado sin permisos: HTTP 403
                 .accessDeniedHandler((request, response, denied) ->
                     response.setStatus(HttpStatus.FORBIDDEN.value())
                 )
             )
 
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/error").permitAll()
 
-                // Autenticación
                 .requestMatchers(
                     HttpMethod.POST, "/api/auth/login"
                 ).permitAll()
@@ -107,46 +104,52 @@ public class SecurityConfig {
                     HttpMethod.POST, "/api/auth/logout"
                 ).authenticated()
 
-                // Consulta pública de convocatorias
                 .requestMatchers(
                     HttpMethod.GET, "/api/convocatorias"
                 ).permitAll()
 
-                // Creación de convocatorias
                 .requestMatchers(
                     HttpMethod.POST, "/api/convocatorias"
                 ).hasRole(ADMIN)
 
-                // Presentación de expedientes
                 .requestMatchers(
                     HttpMethod.POST, "/api/expedientes"
                 ).hasRole(CLIENTE)
 
-                // Consulta de expedientes propios
                 .requestMatchers(
                     HttpMethod.GET, "/api/expedientes/mios"
                 ).hasRole(CLIENTE)
 
-                // Consulta de todos los expedientes
                 .requestMatchers(
                     HttpMethod.GET, "/api/expedientes"
                 ).hasAnyRole(GESTOR, ADMIN)
 
-                // Modificación del estado de expedientes
                 .requestMatchers(
                     HttpMethod.PATCH, "/api/expedientes/*/estado"
                 ).hasRole(GESTOR)
 
-                // Consulta de registros de auditoría
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/expedientes/*/documentos"
+                ).hasRole(CLIENTE)
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/expedientes/*/documentos"
+                ).hasAnyRole(CLIENTE, GESTOR, ADMIN)
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/documentos/*/descarga"
+                ).hasAnyRole(CLIENTE, GESTOR, ADMIN)
+
                 .requestMatchers(
                     HttpMethod.GET, "/api/audit/**"
                 ).hasRole(ADMIN)
 
-                // Resto de peticiones
                 .anyRequest().authenticated()
             )
 
-            // Validación del token JWT
             .addFilterBefore(
                 jwtAuthFilter,
                 UsernamePasswordAuthenticationFilter.class

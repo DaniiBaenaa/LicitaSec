@@ -3,6 +3,10 @@ import {
   getExpedientes,
   cambiarEstadoExpediente,
 } from '../services/expedienteService';
+import {
+  descargarDocumento,
+  getDocumentosExpediente,
+} from '../services/documentoService';
 import { getMensajeError } from '../services/authService';
 
 // Transiciones de estado permitidas
@@ -19,6 +23,12 @@ function GestorPanel({ convocatorias }) {
   const [procesando, setProcesando] = useState(null);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
+
+  // Documentos por expediente
+  const [expedienteAbiertoId, setExpedienteAbiertoId] = useState(null);
+  const [documentosPorExp, setDocumentosPorExp] = useState({});
+  const [cargandoDocsId, setCargandoDocsId] = useState(null);
+  const [descargandoId, setDescargandoId] = useState(null);
 
   // Obtener todos los expedientes
   async function cargarExpedientes() {
@@ -53,9 +63,7 @@ function GestorPanel({ convocatorias }) {
     try {
       await cambiarEstadoExpediente(id, nuevoEstado);
 
-      setMensaje(
-        `Expediente ${id} actualizado correctamente.`
-      );
+      setMensaje(`Expediente ${id} actualizado correctamente.`);
 
       await cargarExpedientes();
     } catch (error) {
@@ -65,15 +73,50 @@ function GestorPanel({ convocatorias }) {
     }
   }
 
+  async function alternarDocumentos(expedienteId) {
+    setError('');
+    if (expedienteAbiertoId === expedienteId) {
+      setExpedienteAbiertoId(null);
+      return;
+    }
+    setExpedienteAbiertoId(expedienteId);
+    setCargandoDocsId(expedienteId);
+    try {
+      const docs = await getDocumentosExpediente(expedienteId);
+      setDocumentosPorExp((prev) => ({
+        ...prev,
+        [expedienteId]: Array.isArray(docs) ? docs : [],
+      }));
+    } catch (err) {
+      setError(getMensajeError(err));
+    } finally {
+      setCargandoDocsId(null);
+    }
+  }
+
+  async function manejarDescarga(doc) {
+    setError('');
+    setDescargandoId(doc.id);
+    try {
+      await descargarDocumento(doc.id, doc.nombre_original);
+    } catch (err) {
+      setError(getMensajeError(err));
+    } finally {
+      setDescargandoId(null);
+    }
+  }
+
+  function formatearTamano(bytes) {
+    if (!bytes && bytes !== 0) return '-';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
   // Obtener el título de la convocatoria
   function getTituloConvocatoria(id) {
-    const convocatoria = convocatorias.find(
-      (item) => item.id === id
-    );
-
-    return convocatoria
-      ? convocatoria.titulo
-      : `Convocatoria ${id}`;
+    const convocatoria = convocatorias.find((item) => item.id === id);
+    return convocatoria ? convocatoria.titulo : `Convocatoria ${id}`;
   }
 
   // Formatear los importes en euros
@@ -100,13 +143,10 @@ function GestorPanel({ convocatorias }) {
 
   return (
     <section className="panel">
-      <h2 className="page-title">
-        Área del gestor
-      </h2>
+      <h2 className="page-title">Área del gestor</h2>
 
       <p className="subtitle">
-        Consulta los expedientes presentados y gestiona
-        su proceso de evaluación.
+        Consulta los expedientes presentados, revisa sus documentos y gestiona su proceso de evaluación.
       </p>
 
       <div className="panel-card">
@@ -133,16 +173,11 @@ function GestorPanel({ convocatorias }) {
           </div>
         )}
 
-        {cargando && (
-          <p role="status">
-            Cargando expedientes...
-          </p>
-        )}
+        {cargando && <p role="status">Cargando expedientes...</p>}
 
-        {!cargando && !error &&
-          expedientes.length === 0 && (
-            <p>No hay expedientes disponibles.</p>
-          )}
+        {!cargando && !error && expedientes.length === 0 && (
+          <p>No hay expedientes disponibles.</p>
+        )}
 
         {!cargando && expedientes.length > 0 && (
           <div className="table-container">
@@ -155,59 +190,43 @@ function GestorPanel({ convocatorias }) {
                   <th>Resumen</th>
                   <th>Importe</th>
                   <th>Estado</th>
+                  <th>Documentos</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
 
               <tbody>
                 {expedientes.map((expediente) => (
-                  <tr key={expediente.id}>
-                    <td>{expediente.id}</td>
-
-                    <td>
-                      Empresa {expediente.empresa_id}
-                    </td>
-
-                    <td>
-                      {getTituloConvocatoria(
-                        expediente.convocatoria_id
-                      )}
-                    </td>
-
-                    <td>{expediente.resumen}</td>
-
-                    <td>
-                      {formatearImporte(
-                        expediente.importe_ofertado
-                      )}
-                    </td>
-
-                    <td>
-                      <span
-                        className={`estado ${expediente.estado.toLowerCase()}`}
-                      >
-                        {expediente.estado.replaceAll('_', ' ')}
-                      </span>
-                    </td>
-
-                    <td>
-                      <div className="acciones">
-                        {(transiciones[expediente.estado] || [])
-                          .map((estado) => (
+                  <>
+                    <tr key={expediente.id}>
+                      <td>{expediente.id}</td>
+                      <td>Empresa {expediente.empresa_id}</td>
+                      <td>{getTituloConvocatoria(expediente.convocatoria_id)}</td>
+                      <td>{expediente.resumen}</td>
+                      <td>{formatearImporte(expediente.importe_ofertado)}</td>
+                      <td>
+                        <span className={`estado ${expediente.estado.toLowerCase()}`}>
+                          {expediente.estado.replaceAll('_', ' ')}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => alternarDocumentos(expediente.id)}
+                        >
+                          {expedienteAbiertoId === expediente.id ? 'Ocultar' : 'Ver PDFs'}
+                        </button>
+                      </td>
+                      <td>
+                        <div className="acciones">
+                          {(transiciones[expediente.estado] || []).map((estado) => (
                             <button
                               key={estado}
                               className={
-                                estado === 'DENEGADO'
-                                  ? 'danger-button'
-                                  : 'primary-button'
+                                estado === 'DENEGADO' ? 'danger-button' : 'primary-button'
                               }
                               disabled={procesando !== null}
-                              onClick={() =>
-                                modificarEstado(
-                                  expediente.id,
-                                  estado
-                                )
-                              }
+                              onClick={() => modificarEstado(expediente.id, estado)}
                             >
                               {procesando === expediente.id
                                 ? 'Procesando...'
@@ -215,15 +234,52 @@ function GestorPanel({ convocatorias }) {
                             </button>
                           ))}
 
-                        {(transiciones[expediente.estado] || [])
-                          .length === 0 && (
-                            <span className="sin-acciones">
-                              Finalizado
-                            </span>
+                          {(transiciones[expediente.estado] || []).length === 0 && (
+                            <span className="sin-acciones">Finalizado</span>
                           )}
-                      </div>
-                    </td>
-                  </tr>
+                        </div>
+                      </td>
+                    </tr>
+
+                    {expedienteAbiertoId === expediente.id && (
+                      <tr key={`docs-${expediente.id}`}>
+                        <td colSpan={8}>
+                          {cargandoDocsId === expediente.id ? (
+                            <p role="status">Cargando documentos...</p>
+                          ) : (documentosPorExp[expediente.id] || []).length === 0 ? (
+                            <p>No hay documentos adjuntos para este expediente.</p>
+                          ) : (
+                            <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                              {(documentosPorExp[expediente.id] || []).map((doc) => (
+                                <li
+                                  key={doc.id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.75rem',
+                                    marginBottom: '0.35rem',
+                                  }}
+                                >
+                                  <span>
+                                    <strong>{doc.nombre_original}</strong> — {doc.tipo_mime} —{' '}
+                                    {formatearTamano(doc.tamano_bytes)} —{' '}
+                                    {new Date(doc.fecha_subida).toLocaleString('es-ES')}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={descargandoId === doc.id}
+                                    onClick={() => manejarDescarga(doc)}
+                                  >
+                                    {descargandoId === doc.id ? 'Descargando...' : 'Descargar'}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </>
                 ))}
               </tbody>
             </table>
