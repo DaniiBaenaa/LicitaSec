@@ -1,9 +1,14 @@
 package com.licitasec.app;
 
-import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.Test;
+
+import com.licitasec.app.service.CryptoService;
 
 class CryptoServiceTest {
     private static final String TEST_KEY = Base64.getEncoder()
@@ -38,7 +43,6 @@ class CryptoServiceTest {
         byte[] original = "%PDF-1.4 documento integro".getBytes(StandardCharsets.UTF_8);
 
         byte[] cifrado = crypto.cifrar(original);
-        // Alterar el ultimo byte (parte del tag GCM)
         cifrado[cifrado.length - 1] ^= 0x01;
 
         assertThrows(SecurityException.class, () -> crypto.descifrar(cifrado));
