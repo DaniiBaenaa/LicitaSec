@@ -222,6 +222,38 @@ De esta forma podemos consultar qué usuario
 ha realizado una acción, cuándo la ha realizado
 y cuál ha sido el resultado.
 
+### 3.5. Control criptográfico de documentos
+
+Para poder proteger la confidencialidad de los documentos PDF almacenados en el servidor, hemos implementado un sistema de cifrado AES-256-GCM.
+
+El control criptográfico se encuentra implementado en la clase CryptoService.java y está integrado en DocumentoService.java.
+
+Cuando un usuario autorizado sube un documento, el backend valida el formato y el tamaño del archivo y, antes de guardarlo en el directorio de almacenamiento, cifra su contenido. Cuando se solicita su descarga, el backend recupera el archivo, comprueba su integridad y lo descifra antes de devolverlo.
+
+Para el cifrado utilizamos AES-GCM con una clave de 256 bits, un vector de inicialización (IV) aleatorio de 12 bytes y un tag de autenticación de 128 bits. De esta manera, además de proteger la confidencialidad del documento, podemos detectar modificaciones o manipulaciones del contenido cifrado.
+
+La clave se obtiene mediante la variable de entorno DOCUMENT_ENCRYPTION_KEY, codificada en Base64. No se guarda ninguna clave real dentro del repositorio. Si la clave no está configurada o no tiene el formato correcto, el backend impide su arranque.
+
+Para generar una clave de pruebas en Linux podemos utilizar:
+
+export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+
+
+Esta variable debe estar configurada antes de arrancar el backend y antes de ejecutar las pruebas automáticas.
+
+#### Pruebas del control criptográfico
+
+Hemos creado dos clases de pruebas:
+
+- CryptoServiceTest.java: comprueba el cifrado y descifrado, el uso de IV diferentes, la detección de modificaciones y el rechazo de claves ausentes o incorrectas.
+- DocumentoServiceTest.java: comprueba que los PDF se almacenan cifrados, que se recuperan correctamente, que se rechazan archivos manipulados y que se validan los archivos antes de guardarlos.
+
+Para ejecutar las pruebas desde Linux:
+
+cd backend
+export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+bash mvnw clean test
+
 ## 4. Estructura del proyecto
 
 - backend/: código del backend.
