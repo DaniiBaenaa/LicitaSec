@@ -1,4 +1,4 @@
-# Control criptográfico — LicitaSec (AA1.2)
+# Control criptográfico - LicitaSec
 
 ## 1. Dato y propiedad protegida
 - **Dato protegido:** Contenido binario de los documentos PDF adjuntos a los expedientes almacenados en el servidor.
