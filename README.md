@@ -224,35 +224,35 @@ y cuál ha sido el resultado.
 
 ### 3.5. Control criptográfico de documentos
 
-Para poder proteger la confidencialidad de los documentos PDF almacenados en el servidor, hemos implementado un sistema de cifrado AES-256-GCM.
+Hemos añadido la opción de subir documentos PDF
+a los expedientes y descargarlos a través de la API.
 
-El control criptográfico se encuentra implementado en la clase CryptoService.java y está integrado en DocumentoService.java.
+Antes de guardar el documento comprobamos el nombre,
+la extensión, la cabecera del PDF y que el tamaño
+no supere los 10 MB. En disco utilizamos un nombre
+interno generado mediante un UUID.
 
-Cuando un usuario autorizado sube un documento, el backend valida el formato y el tamaño del archivo y, antes de guardarlo en el directorio de almacenamiento, cifra su contenido. Cuando se solicita su descarga, el backend recupera el archivo, comprueba su integridad y lo descifra antes de devolverlo.
+En DocumentoService utilizamos CryptoService para
+cifrar el contenido antes de guardarlo y descifrarlo
+cuando un usuario con permisos solicita la descarga.
 
-Para el cifrado utilizamos AES-GCM con una clave de 256 bits, un vector de inicialización (IV) aleatorio de 12 bytes y un tag de autenticación de 128 bits. De esta manera, además de proteger la confidencialidad del documento, podemos detectar modificaciones o manipulaciones del contenido cifrado.
+Hemos utilizado AES-256-GCM con un vector de
+inicialización aleatorio de 12 bytes por documento
+y una etiqueta de autenticación de 16 bytes.
+La clave tiene 32 bytes y la configuramos en Base64
+mediante DOCUMENT_ENCRYPTION_KEY.
 
-La clave se obtiene mediante la variable de entorno DOCUMENT_ENCRYPTION_KEY, codificada en Base64. No se guarda ninguna clave real dentro del repositorio. Si la clave no está configurada o no tiene el formato correcto, el backend impide su arranque.
+Por defecto, al arrancar desde backend, los archivos
+se guardan en `backend/storage/documentos/`. Podemos
+cambiar la ruta con DOCUMENTOS_DIR.
 
-Para generar una clave de pruebas en Linux podemos utilizar:
+Si se modifica el contenido cifrado, la aplicación
+rechaza la descarga y devuelve HTTP 404 con el mensaje
+«El documento no está disponible.».
 
-export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-
-
-Esta variable debe estar configurada antes de arrancar el backend y antes de ejecutar las pruebas automáticas.
-
-#### Pruebas del control criptográfico
-
-Hemos creado dos clases de pruebas:
-
-- CryptoServiceTest.java: comprueba el cifrado y descifrado, el uso de IV diferentes, la detección de modificaciones y el rechazo de claves ausentes o incorrectas.
-- DocumentoServiceTest.java: comprueba que los PDF se almacenan cifrados, que se recuperan correctamente, que se rechazan archivos manipulados y que se validan los archivos antes de guardarlos.
-
-Para ejecutar las pruebas desde Linux:
-
-cd backend
-export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-bash mvnw clean test
+En el [control criptográfico](docs/control_criptografico.md)
+explicamos cómo hemos implementado el cifrado y qué
+limitaciones tiene.
 
 ## 4. Estructura del proyecto
 
@@ -276,6 +276,7 @@ Antes de arrancar la aplicación necesitamos tener:
 - Java JDK 21.
 - Node.js 22.
 - npm.
+- OpenSSL y curl.
 - Docker y Docker Compose.
 
 En caso de utilizar Windows con WSL 2, hay que
@@ -305,12 +306,13 @@ git checkout develop
 La rama develop es donde vamos integrando
 los cambios del proyecto.
 
-Mientras los últimos cambios estén pendientes
-de integrar, podemos consultar la rama de
-desarrollo de los perfiles mediante:
+Las pruebas del 30 de diciembre las hemos realizado
+en la rama `feature/pruebas-documentacion`. Hasta que
+se integre en develop, para reproducirlas utilizamos
+esa rama después de clonar el repositorio.
 
 ```bash
-git checkout feature/frontend-perfiles
+git switch feature/pruebas-documentacion
 ```
 
 ### 6.2. Arrancar las bases de datos
@@ -346,13 +348,45 @@ Los cambios realizados en init.sql no se
 aplican automáticamente sobre un volumen
 que ya ha sido inicializado.
 
-### 6.3. Arrancar el backend
+### 6.3. Configurar la clave y arrancar el backend
 
-Abrimos una terminal y entramos en la carpeta
-del backend:
+Desde la raíz del proyecto entramos en el backend.
 
 ```bash
 cd backend
+```
+
+Antes de arrancar la aplicación o ejecutar las pruebas
+tenemos que configurar DOCUMENT_ENCRYPTION_KEY.
+Si falta, si el valor no es Base64 válido o si al
+decodificarlo no obtenemos 32 bytes, el backend
+no arranca.
+
+Para una instalación nueva de pruebas podemos generar
+la clave una sola vez en Ubuntu.
+
+```bash
+export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+```
+
+Si ya tenemos documentos cifrados, necesitamos la misma
+clave con la que los guardamos. La variable solo se
+mantiene en la terminal actual y sus procesos.
+Guardamos la clave fuera del repositorio en un gestor
+de secretos si queremos volver a utilizar esos archivos.
+
+Para cargar una clave existente en otra terminal Bash
+podemos introducirla sin mostrarla en pantalla.
+
+```bash
+read -rsp "Clave de documentos en Base64: " DOCUMENT_ENCRYPTION_KEY
+echo
+export DOCUMENT_ENCRYPTION_KEY
+```
+
+Una vez configurada la clave arrancamos Spring Boot.
+
+```bash
 bash mvnw spring-boot:run
 ```
 
@@ -393,15 +427,16 @@ La aplicación estará disponible en:
 
 http://localhost:5173
 
-Durante el desarrollo hemos instalado las
-dependencias mediante npm install. Nos falta
-comprobar la instalación desde un clon limpio
-utilizando npm ci.
+Hemos comprobado la instalación con npm ci desde
+un clon limpio en Ubuntu mediante WSL 2. En el
+apartado 8.3 hemos incluido el resultado.
 
 ### 6.5. Ejecutar las pruebas del backend
 
-Desde la carpeta backend podemos ejecutar
-todas las pruebas automáticas mediante:
+Desde backend, con la clave del apartado 6.3
+configurada en la terminal, ejecutamos las pruebas.
+Si utilizamos la misma terminal que para Spring Boot,
+primero lo detenemos con Ctrl + C.
 
 ```bash
 bash mvnw clean test
@@ -504,25 +539,30 @@ tiene audit_user sobre la tabla logs_auditoria.
 | UPDATE | Denegado |
 | DELETE | Denegado |
 
-### 8.3. Comprobación del frontend
+### 8.3. Instalación limpia y compilación del frontend
 
-Desde la carpeta frontend:
+Desde un clon limpio de nuestra rama hemos entrado
+en frontend y hemos ejecutado los siguientes comandos
+con Node.js 22.24.0 y npm 10.9.9.
 
 ```bash
+npm ci
 npm run lint
 npm run build
 ```
 
-Resultado esperado: que ambos comandos se ejecuten
-sin errores.
+Esperábamos instalar las dependencias, comprobar
+el código y generar los archivos de producción.
 
-Resultado obtenido: ambos comandos se han
-ejecutado correctamente.
+npm ci ha instalado 179 paquetes y ha revisado 180
+sin detectar vulnerabilidades. También nos ha avisado
+de que ESLint 9.39.5 ya no tiene soporte.
 
-En la última comprobación realizada desde
-PowerShell, Vite ha procesado 95 módulos y ha
-generado los archivos de producción dentro
-de la carpeta dist.
+El análisis ha terminado sin errores y Vite 6.4.6
+ha procesado 96 módulos y generado los archivos
+de producción en frontend/dist/.
+
+[Ver la captura de la instalación y la compilación](docs/evidencias/44_instalacion_limpia_frontend.png)
 
 ### 8.4. Error de conexión con el backend
 
@@ -698,30 +738,27 @@ intentos de cambio de estado no permitidos.
 
 ### 8.10. Pruebas automáticas del backend
 
-Hemos creado dos archivos de pruebas:
-
-- SecurityPermissionsTest.java
-- ExpedienteValidacionTest.java
-
-Para ejecutar todas las pruebas hemos utilizado:
+Desde backend y con la clave configurada hemos ejecutado
+todas las pruebas después de corregir la respuesta
+que recibíamos al descargar un documento manipulado.
 
 ```bash
 bash mvnw clean test
 ```
 
-Los resultados obtenidos han sido los siguientes:
-
 | Archivo | Pruebas | Fallos | Errores |
 |---|---|---|---|
 | SecurityPermissionsTest.java | 4 | 0 | 0 |
 | ExpedienteValidacionTest.java | 12 | 0 | 0 |
-| Total | 16 | 0 | 0 |
+| CryptoServiceTest.java | 4 | 0 | 0 |
+| DocumentoServiceTest.java | 4 | 0 | 0 |
+| DocumentoPermissionsTest.java | 11 | 0 | 0 |
+| Total | 35 | 0 | 0 |
 
-El resultado final de Maven ha sido:
+El resultado final de Maven ha sido el siguiente.
 
 ```text
-Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
-
+Tests run: 35, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -771,8 +808,45 @@ afectaban al funcionamiento anterior.
 Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-Hemos guardado los resultados de las tres fases
-en la carpeta docs/evidencias/tdd/.
+Las capturas de las tres fases están en
+[las evidencias de las pruebas](docs/evidencias/README.md).
+
+### 8.12. Segundo ciclo TDD y pruebas de documentos
+
+En la [PR #12](https://github.com/DaniiBaenaa/LicitaSec/pull/12)
+hemos integrado las pruebas y el control criptográfico.
+Primero añadimos CryptoServiceTest y después
+implementamos el cifrado en CryptoService y lo
+integramos en DocumentoService.
+
+En el apartado 39 de las [evidencias](docs/evidencias/README.md)
+hemos enlazado los commits de RED y GREEN.
+No disponemos de la salida original de RED ni hemos
+identificado un commit independiente de refactorización.
+
+Para repetir las comprobaciones desde backend con
+la clave configurada hemos utilizado estos comandos.
+
+```bash
+bash mvnw -Dtest=CryptoServiceTest,DocumentoServiceTest test
+bash mvnw -Dtest=DocumentoPermissionsTest test
+```
+
+Han pasado las ocho pruebas de cifrado y documentos
+y los once casos HTTP con MockMvc. Hemos simulado
+los datos de distintos clientes y gestores para
+comprobar los permisos sobre cada expediente.
+
+También hemos subido un PDF de 621 bytes. El archivo
+guardado ocupaba 649 bytes y su contenido era distinto.
+Al descargarlo hemos recuperado los 621 bytes originales
+y hemos comprobado que los dos PDF eran idénticos.
+
+Al modificar un byte del archivo cifrado recibíamos
+HTTP 500. Después de corregir DocumentoController
+hemos repetido la prueba y hemos obtenido HTTP 404.
+Al restaurar el archivo hemos vuelto a descargarlo
+correctamente.
 
 ## 9. Organización del repositorio
 
@@ -785,6 +859,10 @@ GitFlow con las siguientes ramas:
 - feature/frontend-docs: frontend inicial y documentación.
 - feature/auth-rbac-tdd: autenticación, permisos y pruebas.
 - feature/frontend-perfiles: paneles de usuario e integración con el backend.
+- feature/gestion-documentos: subida y descarga de PDF.
+- feature/crypto-documents-daniel: cifrado de documentos.
+- feature/pruebas-documentacion: pruebas HTTP y documentación.
+- release: rama prevista para preparar la versión de entrega.
 
 Durante esta segunda fase también hemos realizado
 cambios en las validaciones del backend, las
@@ -794,7 +872,7 @@ desde la rama feature/frontend-perfiles.
 Integramos los cambios mediante Pull Requests
 vinculadas a las issues correspondientes.
 
-## 10. Estado del proyecto - 18/12/2026
+## 10. Estado del proyecto - 30/12/2026
 
 Tareas realizadas:
 
@@ -821,15 +899,17 @@ Tareas realizadas:
 - [x] Comprobación de la persistencia de los datos.
 - [x] Comprobación de los permisos SQL de auditoría.
 - [x] Primer ciclo TDD.
-- [x] Ejecución de las 16 pruebas automáticas del backend.
+- [x] Subida y descarga de documentos PDF.
+- [x] Cifrado y comprobación de integridad de los documentos.
+- [x] Pruebas de permisos con usuarios simulados del mismo rol.
+- [x] Ejecución de las 35 pruebas automáticas del backend.
+- [x] Instalación limpia, análisis y compilación del frontend.
 
 Tareas pendientes:
 
-- [ ] Completar las pruebas con diferentes usuarios del mismo rol.
-- [ ] Gestión segura de archivos.
-- [ ] Control criptográfico.
-- [ ] Segundo ciclo TDD.
-- [ ] Completar la documentación y las evidencias.
+- [ ] Revisar la trazabilidad del segundo ciclo TDD en la PR.
+- [ ] Preparar las builds de frontend y backend en build/ desde release.
+
 - [ ] Revisar la gestión de las credenciales.
 - [ ] Verificación de la build desde un clon limpio.
 - [ ] Comprobación del proyecto en otra máquina Linux.
@@ -840,21 +920,13 @@ Tareas pendientes:
 Dentro de la carpeta docs se encuentra la
 documentación técnica del proyecto:
 
-- modelo_datos_logs.md
-- contrato_api.md
-- LicitaSec_DFD.drawio
-- decisions.md
-- uso_ia.md
-- evidencias/
-
-Dentro de la carpeta evidencias vamos guardando
-las capturas y los resultados de las diferentes
-pruebas que realizamos durante el desarrollo
-del proyecto.
-
-También hemos creado una carpeta específica
-para guardar los resultados de las diferentes
-fases del ciclo TDD.
+- [Modelo de datos y logs](docs/modelo_datos_logs.md)
+- [Contrato de la API](docs/contrato_api.md)
+- [Diagramas de flujo de datos](docs/LicitaSec_DFD.drawio)
+- [Decisiones técnicas](docs/decisiones.md)
+- [Uso de IA](docs/uso_ia.md)
+- [Control criptográfico](docs/control_criptografico.md)
+- [Evidencias de las pruebas](docs/evidencias/README.md)
 
 ## 12. Seguridad
 
@@ -891,7 +963,6 @@ El proyecto todavía se encuentra en desarrollo.
 Las credenciales que tenemos actualmente son
 para el entorno local de pruebas.
 
-Para las siguientes entregas nos queda completar
-la gestión segura de archivos, implementar el
-control criptográfico y ampliar las pruebas
-de seguridad.
+La clave de cifrado de los documentos debe mantenerse
+fuera del repositorio y de las capturas. Si la perdemos
+no podremos recuperar los PDF cifrados con ella.
