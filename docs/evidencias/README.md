@@ -1014,6 +1014,102 @@ de producción en la carpeta dist.
 
 ![Instalación limpia y compilación del frontend](44_instalacion_limpia_frontend.png)
 
+## 45. Compilación del backend
+
+Desde la rama release hemos entrado en backend con
+la clave de documentos configurada. Queríamos generar
+el ejecutable y comprobar que pasaban todas las pruebas.
+
+```bash
+bash mvnw clean package
+cp target/backend-0.1.0.jar ../build/backend/
+sha256sum target/backend-0.1.0.jar ../build/backend/backend-0.1.0.jar
+grep "Tests run:" target/surefire-reports/*.txt
+```
+
+Maven ha generado el JAR con las dependencias de
+Spring Boot. Los dos hashes han coincidido y en los
+informes hemos comprobado que han pasado las 35
+pruebas sin fallos, errores ni pruebas omitidas.
+
+![Generación del ejecutable](45_build_backend.png)
+
+## 46. Compilación del frontend
+
+Desde frontend hemos repetido la instalación y el
+análisis para copiar la versión compilada a la carpeta
+de entrega. Las dos carpetas de destino ya estaban
+creadas en build/.
+
+```bash
+npm ci && npm run lint && npm run build
+cp -r dist/. ../build/frontend/
+find ../build/frontend -type f
+```
+
+Esperábamos encontrar la página principal y los recursos
+necesarios para abrirla. Vite ha procesado 96 módulos.
+En build/frontend hemos comprobado que estaban index.html,
+vite.svg y los archivos CSS y JavaScript de assets.
+
+![Compilación y copia del frontend](46_build_frontend.png)
+
+## 47. Ejecución de la aplicación compilada
+
+Con PostgreSQL en funcionamiento hemos abierto dos
+terminales desde la raíz del proyecto. En la primera
+hemos utilizado la misma clave de las pruebas anteriores.
+
+```bash
+cd backend
+java -jar ../build/backend/backend-0.1.0.jar
+```
+
+En la segunda hemos servido directamente los archivos
+de la carpeta build/frontend.
+
+```bash
+python3 -m http.server 5173 --bind 127.0.0.1 --directory build/frontend
+```
+
+Esperábamos ver las convocatorias guardadas en nuestra
+base de datos. Al abrir http://localhost:5173 hemos
+podido ver las tres convocatorias que teníamos en local.
+
+![Convocatorias en el frontend compilado](47_ejecucion_build.png)
+
+## 48. Comprobación de la build en nuestro equipo
+
+Desde la raíz del proyecto hemos comprobado las respuestas
+de los dos servicios. También hemos comparado los datos
+de la API con los de PostgreSQL.
+
+```bash
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' http://localhost:5173/
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' http://localhost:8080/api/convocatorias
+curl -sS http://localhost:8080/api/convocatorias | python3 -c '
+import json, sys
+datos = json.load(sys.stdin)
+for convocatoria in datos:
+    print(convocatoria["id"], convocatoria["titulo"])
+print("Total:", len(datos))
+'
+docker compose exec -T postgres psql -U app_user -d licitasec_app -c "SELECT id, titulo FROM convocatorias ORDER BY id;"
+find build -type f
+```
+
+Esperábamos obtener HTTP 200 en los dos casos y que
+coincidiesen los identificadores y los títulos.
+Los dos servicios han respondido con HTTP 200 y hemos
+obtenido las mismas tres convocatorias en distinto orden.
+
+![Comprobación de la API, PostgreSQL y la build](48_verificacion_build.png)
+
+Estas pruebas corresponden a la rama release creada
+desde la [PR #13](https://github.com/DaniiBaenaa/LicitaSec/pull/13).
+Las instrucciones para repetirlas están en el
+[README del proyecto](../../README.md#61-ejecutar-la-build-en-linux).
+
 ## Conclusión
 
 Hemos comprobado el funcionamiento de los tres perfiles
@@ -1030,5 +1126,6 @@ volver a descargar el PDF una vez restaurado.
 
 Con el clon limpio hemos comprobado la instalación
 y la compilación del frontend en nuestro equipo.
+También hemos ejecutado las dos builds en local.
 Queda pendiente comprobar la aplicación completa
 desde la rama release en otra máquina Linux.

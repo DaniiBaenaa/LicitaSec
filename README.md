@@ -1,5 +1,7 @@
 # LicitaSec
 
+[Cómo ejecutar la versión compilada en Linux](#61-ejecutar-la-build-en-linux)
+
 ## Grupo 14
 
 - Roc Reverté Inglés
@@ -256,6 +258,8 @@ limitaciones tiene.
 
 ## 4. Estructura del proyecto
 
+- build/backend/: ejecutable de Spring Boot.
+- build/frontend/: archivos compilados de React.
 - backend/: código del backend.
 - backend/src/main/: código de la aplicación.
 - backend/src/test/: pruebas automáticas.
@@ -276,7 +280,10 @@ Antes de arrancar la aplicación necesitamos tener:
 - Java JDK 21.
 - Node.js 22.
 - npm.
-- OpenSSL y curl.
+- OpenSSL, curl y Python 3.
+
+Node.js y npm solo hacen falta para trabajar con el
+código del frontend o volver a compilarlo.
 - Docker y Docker Compose.
 
 En caso de utilizar Windows con WSL 2, hay que
@@ -293,27 +300,93 @@ puertos estén disponibles:
 
 ## 6. Cómo arrancar el proyecto
 
-### 6.1. Clonar el repositorio
+### 6.1. Ejecutar la build en Linux
 
-Desde una terminal:
+Hemos preparado la rama release desde develop después
+de integrar la [PR #13](https://github.com/DaniiBaenaa/LicitaSec/pull/13)
+en el commit `21d9a23`. Para probar la versión compilada
+utilizamos los archivos que hay en build/.
+
+#### Preparar el clon y las bases de datos
+
+En un equipo Linux con los puertos del apartado 5
+libres, abrimos una terminal Bash en una carpeta nueva.
 
 ```bash
-git clone https://github.com/DaniiBaenaa/LicitaSec.git
+git clone --branch release --single-branch https://github.com/DaniiBaenaa/LicitaSec.git
 cd LicitaSec
-git checkout develop
+git rev-parse HEAD
+find build -type f
+docker compose up -d
+docker compose ps
+docker compose exec -T postgres pg_isready -U app_user -d licitasec_app
 ```
 
-La rama develop es donde vamos integrando
-los cambios del proyecto.
-
-Las pruebas del 30 de diciembre las hemos realizado
-en la rama `feature/pruebas-documentacion`. Hasta que
-se integre en develop, para reproducirlas utilizamos
-esa rama después de clonar el repositorio.
+Anotamos el identificador del commit que estamos probando.
+Cuando PostgreSQL acepte conexiones, comprobamos las dos bases.
 
 ```bash
-git switch feature/pruebas-documentacion
+docker compose exec -T postgres psql -U app_user -d licitasec_app -c "SELECT id, titulo FROM convocatorias ORDER BY id;"
+docker compose exec -T postgres psql -U audit_user -d licitasec_audit -c "SELECT COUNT(*) FROM logs_auditoria;"
 ```
+
+El clon de Git no crea un volumen nuevo si Docker ya
+tenía uno para el proyecto. Para la comprobación desde
+cero utilizamos otra máquina o una máquina virtual Linux
+sin datos anteriores de LicitaSec.
+
+#### Terminal 1. Arrancar el backend compilado
+
+En una instalación nueva generamos la clave de pruebas.
+Si ya tenemos documentos guardados, cargamos la clave
+anterior como explicamos en el apartado 6.3 y omitimos
+la línea de generación.
+
+```bash
+cd backend
+export DOCUMENT_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+java -jar ../build/backend/backend-0.1.0.jar
+```
+
+Arrancamos desde backend para mantener la ruta de los
+documentos. Dejamos la terminal abierta.
+
+#### Terminal 2. Servir el frontend compilado
+
+Abrimos otra terminal en la raíz del mismo clon.
+
+```bash
+python3 -m http.server 5173 --bind 127.0.0.1 --directory build/frontend
+```
+
+#### Comprobar la aplicación y pasar las pruebas
+
+Abrimos [LicitaSec](http://localhost:5173) y pulsamos
+Actualizar. Desde una tercera terminal comprobamos
+que los dos servicios devuelven HTTP 200.
+
+```bash
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' http://localhost:5173/
+curl -sS -w '\nHTTP %{http_code}\n' http://localhost:8080/api/convocatorias
+```
+
+Comparamos los títulos y los identificadores con la
+consulta SQL anterior. En nuestro equipo teníamos tres
+convocatorias. En una instalación nueva pueden aparecer
+menos porque solo se cargan los datos de database/init.sql.
+
+Con las cuentas del apartado 7 comprobamos que el cliente
+puede consultar sus expedientes, el gestor puede acceder
+a su panel y el administrador puede consultar la auditoría.
+
+Al terminar, detenemos el JAR con Ctrl + C en la primera
+terminal y ejecutamos desde backend, con la misma clave,
+`bash mvnw clean test`. Comprobamos el resumen de Maven
+y anotamos el resultado junto al commit de la prueba.
+Para volver a arrancar el JAR reutilizamos la misma clave.
+
+Los apartados 6.2 a 6.6 explican cómo trabajar desde
+el código fuente. Partimos de la raíz del clon.
 
 ### 6.2. Arrancar las bases de datos
 
@@ -862,7 +935,7 @@ GitFlow con las siguientes ramas:
 - feature/gestion-documentos: subida y descarga de PDF.
 - feature/crypto-documents-daniel: cifrado de documentos.
 - feature/pruebas-documentacion: pruebas HTTP y documentación.
-- release: rama prevista para preparar la versión de entrega.
+- release: preparación de la versión de entrega.
 
 Durante esta segunda fase también hemos realizado
 cambios en las validaciones del backend, las
@@ -905,15 +978,17 @@ Tareas realizadas:
 - [x] Ejecución de las 35 pruebas automáticas del backend.
 - [x] Instalación limpia, análisis y compilación del frontend.
 
+- [x] Generación de las dos builds en build/ desde release.
+- [x] Ejecución local del JAR y del frontend compilado.
+
 Tareas pendientes:
 
 - [ ] Revisar la trazabilidad del segundo ciclo TDD en la PR.
-- [ ] Preparar las builds de frontend y backend en build/ desde release.
 
 - [ ] Revisar la gestión de las credenciales.
 - [ ] Verificación de la build desde un clon limpio.
 - [ ] Comprobación del proyecto en otra máquina Linux.
-- [ ] Preparación de la release final.
+- [ ] Etiquetar el commit verificado como `v1.0.0-aa1.2` y publicar la release.
 
 ## 11. Documentación
 
