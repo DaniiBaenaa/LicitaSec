@@ -278,9 +278,23 @@ public class DocumentoController {
         }
 
         try {
-            Resource recurso = documentoService.cargar(
-                (String) documento.get("nombre_almacenado")
-            );
+            Resource recurso;
+            try {
+                recurso = documentoService.cargar(
+                    (String) documento.get("nombre_almacenado")
+                );
+            } catch (SecurityException ex) {
+                registrar(
+                    "DESCARGAR_DOCUMENTO",
+                    "ERROR",
+                    usuarioId,
+                    id
+                );
+                return error(
+                    HttpStatus.NOT_FOUND,
+                    "El documento no está disponible."
+                );
+            }
 
             String nombreOriginal =
                 (String) documento.get("nombre_original");

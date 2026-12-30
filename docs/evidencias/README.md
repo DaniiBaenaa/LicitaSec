@@ -1,7 +1,7 @@
 # Evidencias de funcionamiento - LicitaSec
 
 Grupo 14 - AA1.2
-18/12/2026
+30/12/2026
 
 ## Introducción
 
@@ -686,31 +686,312 @@ la fecha límite y el estado.
 
 ![Listado actualizado de convocatorias](33_listado.png)
 
+## 34. Subida de un documento
+
+Para comprobar la gestión de archivos hemos utilizado
+un PDF de prueba vinculado a un expediente.
+
+Las capturas de los apartados 34 a 38 corresponden
+a la gestión de documentos de la [PR #10](https://github.com/DaniiBaenaa/LicitaSec/pull/10).
+En los apartados siguientes hemos repetido la subida
+para comprobar también el cifrado.
+
+![Subida del documento](34_subida.png)
+
+## 35. Listado de documentos
+
+Después de la subida hemos consultado los documentos
+del expediente para comprobar si aparece el archivo.
+
+![Listado de documentos](35_listado.png)
+
+## 36. Consulta desde el perfil del gestor
+
+Desde el panel del gestor hemos revisado la información
+de los documentos vinculados al expediente.
+
+![Consulta desde el gestor](36_gestor.png)
+
+## 37. Metadatos del documento
+
+Para relacionar el archivo que hemos subido con el
+que se guarda en disco hemos consultado los metadatos
+en la base de datos de la aplicación.
+
+```sql
+SELECT id, expediente_id, nombre_original, nombre_almacenado
+FROM documentos ORDER BY id;
+```
+
+![Metadatos del documento](37_metadatos.png)
+
+## 38. Auditoría de documentos
+
+También hemos consultado la base de datos de auditoría
+para revisar las operaciones realizadas sobre los documentos.
+
+```sql
+SELECT fecha_hora, accion, resultado, actor_id, recurso_id, request_id
+FROM logs_auditoria
+WHERE accion IN ('SUBIR_DOCUMENTO', 'LISTAR_DOCUMENTOS', 'DESCARGAR_DOCUMENTO')
+ORDER BY id DESC LIMIT 10;
+```
+
+![Auditoría de documentos](38_auditoria.png)
+
+## 39. Segundo ciclo TDD y control criptográfico
+
+En el segundo ciclo hemos trabajado el cifrado de los
+PDF. Queríamos que al descargar un documento recuperásemos
+el contenido original y que, si alguien modificaba el
+archivo guardado, la aplicación rechazase la descarga.
+
+### 39.1. RED
+
+En el [commit 7d4c404](https://github.com/DaniiBaenaa/LicitaSec/commit/7d4c404)
+añadimos CryptoServiceTest.java y la propiedad de
+configuración. En ese momento todavía faltaba implementar
+CryptoService. No tenemos la salida de Maven de ese commit
+para indicar el error exacto.
+
+### 39.2. GREEN
+
+En el [commit f522bd7](https://github.com/DaniiBaenaa/LicitaSec/commit/f522bd7)
+añadimos CryptoService, modificamos DocumentoService
+y ajustamos las pruebas de CryptoServiceTest.
+
+### 39.3. Revisión y pruebas del servicio
+
+En el [commit de7d076](https://github.com/DaniiBaenaa/LicitaSec/commit/de7d076)
+añadimos DocumentoServiceTest y la documentación del
+control criptográfico. En el [commit f30660d](https://github.com/DaniiBaenaa/LicitaSec/commit/f30660d)
+actualizamos esa documentación.
+
+En el historial revisado no hemos identificado una
+fase REFACTOR por separado. Los cambios se integraron
+en develop mediante la [PR #12](https://github.com/DaniiBaenaa/LicitaSec/pull/12).
+
+### 39.4. Comprobación en Ubuntu mediante WSL 2
+
+Desde la carpeta backend, con DOCUMENT_ENCRYPTION_KEY
+configurada, hemos ejecutado el siguiente comando.
+
+```bash
+bash mvnw -Dtest=CryptoServiceTest,DocumentoServiceTest test
+```
+
+Esperábamos que las dos clases se ejecutasen sin errores.
+El 30 de diciembre han pasado las cuatro pruebas de cada
+clase, ocho en total, sin fallos, errores ni pruebas omitidas.
+
+![Pruebas de cifrado y documentos](39_pruebas_criptograficas.png)
+
+## 40. Almacenamiento cifrado del PDF
+
+Hemos iniciado sesión como cliente y hemos subido
+prueba_criptografica.pdf al expediente 2. La API ha
+devuelto HTTP 201 y ha asignado el identificador 1
+al documento.
+
+Para repetir las comprobaciones hemos utilizado la misma
+clave durante toda la prueba. Desde backend hemos usado
+ORIGINAL para la ruta del PDF, TOKEN_CLIENTE para el JWT
+y PRUEBAS para el directorio temporal. Los identificadores
+pueden cambiar si se repite la prueba con otros datos.
+
+```bash
+API=http://localhost:8080/api
+curl -sS -H "Authorization: Bearer $TOKEN_CLIENTE" \
+  -F "archivo=@$ORIGINAL;type=application/pdf" \
+  -w '\nHTTP %{http_code}\n' "$API/expedientes/2/documentos"
+```
+
+Con el id de la respuesta hemos buscado el nombre interno
+en PostgreSQL. Hemos utilizado el directorio por defecto.
+
+```bash
+ID=1
+NOMBRE=$(docker compose exec -T postgres psql -U app_user -d licitasec_app \
+  -Atc "SELECT nombre_almacenado FROM documentos WHERE id=$ID;")
+CIFRADO="storage/documentos/$NOMBRE"
+file "$ORIGINAL" "$CIFRADO"
+wc -c "$ORIGINAL" "$CIFRADO"
+sha256sum "$ORIGINAL" "$CIFRADO"
+od -An -tx1 -N16 "$ORIGINAL"
+od -An -tx1 -N16 "$CIFRADO"
+cmp "$ORIGINAL" "$CIFRADO"
+```
+
+Esperábamos que el archivo almacenado tuviese un contenido
+distinto al PDF original. El original ocupaba 621 bytes
+y el almacenado 649. Las cabeceras y los hashes eran
+diferentes. Los 28 bytes adicionales coinciden con los
+12 del vector de inicialización y los 16 de la etiqueta
+de autenticación de AES-GCM.
+
+![Comparación del original y el archivo cifrado](40_almacenamiento_cifrado.png)
+
+## 41. Recuperación del documento
+
+Hemos descargado el documento a través de la API con
+el mismo cliente. Esperábamos obtener HTTP 200 y recuperar
+exactamente el PDF que habíamos subido.
+
+```bash
+URL="$API/documentos/$ID/descarga"
+DESCARGADO="$PRUEBAS/documento_recuperado.pdf"
+curl -sS -H "Authorization: Bearer $TOKEN_CLIENTE" \
+  -o "$DESCARGADO" -w 'HTTP %{http_code}\n' "$URL"
+sha256sum "$ORIGINAL" "$DESCARGADO"
+cmp "$ORIGINAL" "$DESCARGADO"
+```
+
+La API ha devuelto HTTP 200. Los dos PDF ocupaban
+621 bytes, tenían el mismo SHA-256 y al compararlos
+byte a byte no hemos encontrado diferencias.
+
+![Recuperación del PDF original](41_recuperacion_documento.png)
+
+## 42. Manipulación del documento cifrado
+
+### 42.1. Primera comprobación
+
+Para comprobar la integridad hemos guardado una copia
+del archivo cifrado de prueba y hemos modificado un bit
+del byte situado en la posición 20, contando desde cero.
+Esperábamos que la aplicación rechazase la descarga
+de forma controlada.
+
+Este es el procedimiento para repetir la prueba únicamente
+con el documento ficticio del apartado 40.
+
+```bash
+(
+  set -e
+  COPIA=$(mktemp "$PRUEBAS/respaldo.XXXXXX")
+  cp "$CIFRADO" "$COPIA"
+  trap 'cp "$COPIA" "$CIFRADO"' EXIT
+  sha256sum "$CIFRADO"
+  python3 - "$CIFRADO" <<'PY'
+import sys
+with open(sys.argv[1], "r+b") as archivo:
+    archivo.seek(20)
+    dato = archivo.read(1)
+    archivo.seek(20)
+    archivo.write(bytes([dato[0] ^ 1]))
+PY
+  sha256sum "$CIFRADO"
+  curl -sS -H "Authorization: Bearer $TOKEN_CLIENTE" \
+    -o "$PRUEBAS/respuesta_manipulacion" -w 'HTTP %{http_code}\n' "$URL"
+  cp "$COPIA" "$CIFRADO"
+  cmp "$COPIA" "$CIFRADO"
+  trap - EXIT
+  sha256sum "$CIFRADO"
+)
+```
+
+En la primera prueba la descarga ha fallado con HTTP 500.
+Al revisar DocumentoController hemos visto que faltaba
+gestionar la SecurityException que lanza el servicio
+cuando falla la comprobación de integridad.
+
+![Primera prueba con HTTP 500](42a_manipulacion_http500.png)
+
+### 42.2. Corrección y repetición de la prueba
+
+Hemos modificado el controlador para registrar el error
+y devolver la misma respuesta que cuando el documento
+no está disponible. Después hemos reiniciado el backend
+con la misma clave y hemos repetido la prueba.
+
+Esta vez hemos obtenido HTTP 404 con el mensaje
+«El documento no está disponible.». Al restaurar
+el archivo hemos recuperado el hash inicial.
+
+![Descarga rechazada con HTTP 404](42b_manipulacion_corregida.png)
+
+## 43. Permisos de acceso a los documentos
+
+### 43.1. Acceso sin sesión y con el cliente propietario
+
+Hemos probado el listado y la descarga primero sin
+autenticarnos y después con el cliente del expediente.
+
+```bash
+LISTA="$API/expedientes/2/documentos"
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "$URL"
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "$LISTA"
+curl -sS -H "Authorization: Bearer $TOKEN_CLIENTE" \
+  -o "$PRUEBAS/verificacion.pdf" -w 'HTTP %{http_code}\n' "$URL"
+curl -sS -H "Authorization: Bearer $TOKEN_CLIENTE" \
+  -o /dev/null -w 'HTTP %{http_code}\n' "$LISTA"
+cmp "$ORIGINAL" "$PRUEBAS/verificacion.pdf"
+```
+
+| Prueba | Resultado esperado | Resultado obtenido |
+|---|---|---|
+| Descarga sin sesión | HTTP 401 | HTTP 401 |
+| Listado sin sesión | HTTP 401 | HTTP 401 |
+| Descarga del propietario | HTTP 200 | HTTP 200 |
+| Listado del propietario | HTTP 200 | HTTP 200 |
+
+También hemos comprobado que después de restaurar el
+archivo hemos podido descargar el PDF original sin cambios.
+
+![Acceso al listado y a la descarga](43a_permisos_documentos.png)
+
+### 43.2. Pruebas HTTP por perfil y expediente
+
+En DocumentoPermissionsTest hemos utilizado MockMvc
+con el filtro JWT de la aplicación. Hemos simulado las
+consultas a la base de datos, el servicio de documentos
+y el de auditoría para probar otros usuarios sin modificar
+los datos de PostgreSQL.
+
+```bash
+bash mvnw -Dtest=DocumentoPermissionsTest test
+```
+
+| Operación | Esperado | Obtenido |
+|---|---|---|
+| Subir, listar y descargar sin sesión | 401 | 401 |
+| Subir como propietario | 201 | 201 |
+| Subir como gestor, administrador u otro cliente | 403 | 403 |
+| Descargar como propietario, gestor asignado o administrador | 200 | 200 |
+| Listar como otro cliente o gestor ajeno | 403 | 403 |
+| Descargar como otro cliente o gestor ajeno | 404 | 404 |
+| Descargar cuando falla la integridad | 404 | 404 |
+
+Han pasado los 11 casos. Para el fallo de integridad
+también hemos comprobado que el controlador llama al
+servicio de auditoría con el resultado ERROR.
+
+![Pruebas HTTP de documentos](43b_pruebas_http_documentos.png)
+
+### 43.3. Pruebas de regresión
+
+Por último, desde backend hemos vuelto a ejecutar
+todas las pruebas para comprobar que la modificación
+del controlador no afectaba al resto de funcionalidades.
+
+```bash
+bash mvnw clean test
+```
+
+Esperábamos que todas pasasen. Maven ha ejecutado
+35 pruebas, con 0 fallos, 0 errores y 0 pruebas omitidas.
+El resultado final ha sido BUILD SUCCESS.
+
 ## Conclusión
 
-Con estas pruebas hemos comprobado que el
-frontend, el backend y PostgreSQL se comunican
-correctamente entre ellos.
+Hemos comprobado el funcionamiento de los tres perfiles
+y hemos seguido un expediente desde su presentación
+hasta su resolución.
 
-También hemos comprobado el funcionamiento
-de los tres perfiles de usuario y los permisos
-que hemos configurado para cada uno.
-
-Durante las pruebas hemos encontrado algunos
-problemas relacionados con la autenticación,
-los códigos de respuesta HTTP y el registro
-de los identificadores de los expedientes.
-
-Después de realizar las modificaciones hemos
-repetido las comprobaciones para verificar
-que los problemas se habían solucionado.
-
-Hemos podido seguir el funcionamiento de un
-expediente desde su presentación hasta su
-resolución y comprobar los datos tanto desde
-el frontend como desde las dos bases de datos.
-
-Para las siguientes entregas seguiremos
-añadiendo las evidencias correspondientes
-a la gestión de archivos, los controles
-criptográficos y las nuevas pruebas de seguridad.
+En las pruebas de documentos hemos podido comparar
+el PDF original con el archivo guardado en disco y
+con el que hemos descargado desde la aplicación.
+Al modificar el archivo cifrado hemos detectado un
+error en la respuesta del servidor. Después de corregirlo
+hemos repetido la prueba y hemos comprobado que podemos
+volver a descargar el PDF una vez restaurado.
