@@ -982,6 +982,38 @@ Esperábamos que todas pasasen. Maven ha ejecutado
 35 pruebas, con 0 fallos, 0 errores y 0 pruebas omitidas.
 El resultado final ha sido BUILD SUCCESS.
 
+## 44. Instalación limpia y compilación del frontend
+
+Para comprobar que podíamos instalar las dependencias
+desde cero hemos creado un clon temporal de la rama
+feature/pruebas-documentacion en Ubuntu mediante WSL 2.
+
+Desde la raíz del proyecto hemos ejecutado estos
+comandos con Node.js 22.24.0 y npm 10.9.9.
+
+```bash
+CLON_PRUEBAS=$(mktemp -d)
+git clone --no-local --branch feature/pruebas-documentacion . "$CLON_PRUEBAS/LicitaSec"
+cd "$CLON_PRUEBAS/LicitaSec/frontend"
+npm ci
+npm run lint
+npm run build
+```
+
+Esperábamos poder instalar las dependencias a partir
+del archivo package-lock.json y generar la carpeta
+dist sin errores de análisis ni de compilación.
+
+npm ci ha instalado 179 paquetes y ha revisado 180
+sin detectar vulnerabilidades. También nos ha avisado
+de que la versión 9.39.5 de ESLint ya no tiene soporte.
+
+El análisis ha terminado sin errores y Vite 6.4.6
+ha procesado 96 módulos y ha generado los archivos
+de producción en la carpeta dist.
+
+![Instalación limpia y compilación del frontend](44_instalacion_limpia_frontend.png)
+
 ## Conclusión
 
 Hemos comprobado el funcionamiento de los tres perfiles
@@ -995,3 +1027,8 @@ Al modificar el archivo cifrado hemos detectado un
 error en la respuesta del servidor. Después de corregirlo
 hemos repetido la prueba y hemos comprobado que podemos
 volver a descargar el PDF una vez restaurado.
+
+Con el clon limpio hemos comprobado la instalación
+y la compilación del frontend en nuestro equipo.
+Queda pendiente comprobar la aplicación completa
+desde la rama release en otra máquina Linux.
